@@ -8,12 +8,11 @@ class IgnoreRoutePattern
     {
         $patterns = config('laradumps.queries.ignore_routes_patterns', []);
 
-        if (blank($patterns)) {
+        if (! is_array($patterns) || $patterns === []) {
             return false;
         }
 
         $request = request();
-
         $path = ltrim($request->getPathInfo(), '/');
 
         if ($path === '') {

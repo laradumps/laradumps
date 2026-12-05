@@ -1,51 +1,57 @@
-observers:
-  dump: false
-  original_dump: true
-  auto_invoke_app: false
-  enabled_in_testing: false
-  queries: false
-  slow_queries: false
-  mail: false
-  logs: true
-  http: false
-  jobs: false
-  commands: false
-  scheduled_commands: false
-  gate: false
-  cache: false
-  brain: false
-  profiler: false
-  livewire: false
-logs:
-  info: true
-  warning: true
-  emergency: true
-  alert: false
-  debug: true
-  error: true
-  critical: true
-  notice: true
-  vendor: true
-  deprecated_message: true
-  boost_info: false
-slow_queries:
-  threshold_in_ms: 500
+app:
+  observers:
+    dump: false
+    original_dump: true
+    jobs: false
+    mail: false
+    queries: false
+    brain: false
+    http: false
+    logs:
+      enabled: true
+      info: true
+      warning: true
+      emergency: true
+      alert: false
+      debug: true
+      error: true
+      critical: true
+      notice: true
+      vendor: true
+      deprecated_message: true
+      boost_info: false
+    profiler:
+      enabled: false
+      auto_middleware: false
+      max_entries: 300
+      xhprof: true
+      capture:
+        app: true
+        events: true
+        queries: true
+        eloquent: true
+        views: true
+        controller: true
+        http: true
+        cache: true
+        jobs: true
+        method: true
 extra:
   context: false
-queries:
-  explain: false
-profiler:
-  auto_middleware: false
-  max_entries: 300
-  xhprof: true
-  capture:
-    app: true
-    events: true
-    queries: true
-    eloquent: true
-    views: true
-    controller: true
-    http: true
-    cache: true
-    jobs: true
-    method: true
+lens:
+  enabled: true
+  hosts: []
+  slow_query_ms: 100
+  max_entries: 50
+  max_total_entries: 300
+  observers:
+    gate: false
+    cache: false
+    commands: false
+    scheduled_commands: false
+    livewire: false
+    eloquent: false
+    events: false
+    views: false
+    notifications: false
+    request: false

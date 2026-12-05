@@ -31,14 +31,15 @@ function withTempLaradumpsConfig(array $content, callable $fn): void
         }
         $cache->setValue(null, $origCache);
         @unlink($file);
+        @unlink($file.'.bak');
         @rmdir($dir);
     }
 }
 
-it('backfills missing keys into a stale config using the real schema', function () {
+it('migrates a v1 config, keeps a backup and backfills missing keys using the real schema', function () {
     $stale = [
         'app' => ['project_path' => '/my/project/'],
-        'observers' => ['dump' => true],
+        'observers' => ['dump' => true, 'jobs' => true],
     ];
 
     withTempLaradumpsConfig($stale, function ($file) {
@@ -48,19 +49,36 @@ it('backfills missing keys into a stale config using the real schema', function 
 
         $written = Yaml::parseFile($file);
 
-        expect($written)->toHaveKeys(['logs', 'profiler', 'queries', 'code_snippet', 'xdebug', 'slow_queries'])
-            ->and($written['config'])->toHaveKey('color_in_screen')
-            ->and($written['profiler']['capture'])->toHaveKey('eloquent')
-            ->and($written['app']['project_path'])->toBe('/my/project/')
-            ->and($written['observers']['dump'])->toBeTrue();
+        expect($written['version'])->toBe(3)
+            ->and($written)->not->toHaveKey('observers')
+            ->and($written)->toHaveKeys(['project', 'ui', 'xdebug', 'lens'])
+            ->and($written['ui'])->toHaveKey('color_in_screen')
+            ->and($written['app']['observers']['profiler']['capture'])->toHaveKey('eloquent')
+            ->and($written['app']['observers'])->not->toHaveKeys(['gate', 'cache', 'commands', 'scheduled_commands', 'livewire'])
+            ->and($written['lens']['observers'])->toBe([
+                'gate' => false,
+                'cache' => false,
+                'commands' => false,
+                'scheduled_commands' => false,
+                'livewire' => false,
+                'eloquent' => false,
+                'events' => false,
+                'views' => false,
+                'notifications' => false,
+                'request' => false,
+            ])
+            ->and($written['project']['path'])->toBe('/my/project/')
+            ->and($written['app']['observers']['dump'])->toBeTrue()
+            ->and($written['app']['observers']['jobs'])->toBeTrue()
+            ->and(Yaml::parseFile($file.'.bak')['app']['project_path'])->toBe('/my/project/');
 
     });
 });
 
 it('prunes keys that are no longer part of the schema', function () {
     $stale = array_replace_recursive(DefaultConfig::toArray(), [
-        'app' => ['project_path' => '/my/project/'],
-        'observers' => ['obsolete_observer' => true],
+        'project' => ['path' => '/my/project/'],
+        'app' => ['observers' => ['obsolete_observer' => true]],
         'removed_section' => ['foo' => 'bar'],
     ]);
 
@@ -69,15 +87,15 @@ it('prunes keys that are no longer part of the schema', function () {
 
         $written = Yaml::parseFile($file);
 
-        expect($written['observers'])->not->toHaveKey('obsolete_observer')
+        expect($written['app']['observers'])->not->toHaveKey('obsolete_observer')
             ->and($written)->not->toHaveKey('removed_section')
-            ->and($written['app']['project_path'])->toBe('/my/project/');
+            ->and($written['project']['path'])->toBe('/my/project/');
     });
 });
 
 it('is a no-op when the file already matches the schema', function () {
     $current = DefaultConfig::toArray();
-    $current['app']['project_path'] = '/my/project/';
+    $current['project']['path'] = '/my/project/';
 
     withTempLaradumpsConfig($current, function () {
         expect(Config::sync(DefaultConfig::toArray()))->toBeFalse();

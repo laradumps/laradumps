@@ -65,7 +65,7 @@ Route::get('/', function () {
 
 #### Requirements
 
-PHP 8.2+ and Laravel 11.0+.
+PHP 8.3+ and Laravel 12.0+.
 
 For PHP projects that are not built on Laravel, please refer to the [laradumps/laradumps-core](https://github.com/laradumps/laradumps-core) repository.
 
