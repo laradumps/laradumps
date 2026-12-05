@@ -3,16 +3,14 @@
 namespace LaraDumps\LaraDumps\Payloads;
 
 use Illuminate\Mail\Mailable;
-use LaraDumps\LaraDumpsCore\Payloads\{Label, Payload, Screen};
+use LaraDumps\LaraDumpsCore\Payloads\Payload;
 use Throwable;
 
 class MailablePayload extends Payload
 {
-    /** @var string */
-    protected $html = '';
+    protected string $html = '';
 
-    /** @var Mailable|null */
-    protected $mailable = null;
+    protected ?Mailable $mailable = null;
 
     public function __construct(Mailable $mailable)
     {
@@ -35,9 +33,9 @@ class MailablePayload extends Payload
             'bcc' => [],
         ];
 
-        if ($this->mailable) {
+        if ($this->mailable instanceof Mailable) {
             $content = array_merge($content, [
-                'mailable_class' => get_class($this->mailable),
+                'mailable_class' => $this->mailable::class,
                 'from' => $this->convertToPersons($this->mailable->from),
                 'subject' => $this->mailable->subject,
                 'to' => $this->convertToPersons($this->mailable->to),
@@ -47,16 +45,6 @@ class MailablePayload extends Payload
         }
 
         return $content;
-    }
-
-    public function toScreen(): array|Screen
-    {
-        return new Screen('home');
-    }
-
-    public function withLabel(): array|Label
-    {
-        return [];
     }
 
     protected static function renderMailable(Mailable $mailable): string
@@ -71,11 +59,9 @@ class MailablePayload extends Payload
     protected function convertToPersons(array $persons): array
     {
         return collect($persons)
-            ->map(function (array $person) {
-                return [
-                    'email' => $person['address'],
-                    'name' => $person['name'] ?? '',
-                ];
-            })->toArray();
+            ->map(fn (array $person): array => [
+                'email' => $person['address'],
+                'name' => $person['name'] ?? '',
+            ])->toArray();
     }
 }

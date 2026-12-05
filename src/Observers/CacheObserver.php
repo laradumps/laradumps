@@ -5,26 +5,30 @@ namespace LaraDumps\LaraDumps\Observers;
 use Illuminate\Cache\Events\{CacheEvent, CacheHit, CacheMissed, KeyForgotten, KeyWritten};
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
-use LaraDumps\LaraDumpsCore\LaraDumps;
-use LaraDumps\LaraDumpsCore\Payloads\TableV2Payload;
+use LaraDumps\LaraDumps\Lens\Lens;
+use LaraDumps\LaraDumpsCore\Actions\{Config, WireEncoder};
+use LaraDumps\LaraDumpsCore\Dispatcher\Capture;
+use LaraDumps\LaraDumpsCore\Payloads\ItemPayload;
 
 class CacheObserver extends BaseObserver
 {
-    protected ?string $label = '';
-
     protected array $hidden = [];
+
+    private ?string $enabledForRequest = null;
+
+    private bool $enabledCache = false;
 
     public function register(): void
     {
-        Event::listen(CacheHit::class, fn (CacheHit $event) => $this->handleHit($event));
-        Event::listen(CacheMissed::class, fn (CacheMissed $event) => $this->handleMissed($event));
-        Event::listen(KeyForgotten::class, fn (KeyForgotten $event) => $this->handleForgotten($event));
-        Event::listen(KeyWritten::class, fn (KeyWritten $event) => $this->handleWritten($event));
+        Event::listen(CacheHit::class, $this->timed(fn (CacheHit $event) => $this->handleHit($event)));
+        Event::listen(CacheMissed::class, $this->timed(fn (CacheMissed $event) => $this->handleMissed($event)));
+        Event::listen(KeyForgotten::class, $this->timed(fn (KeyForgotten $event) => $this->handleForgotten($event)));
+        Event::listen(KeyWritten::class, $this->timed(fn (KeyWritten $event) => $this->handleWritten($event)));
     }
 
     public function hidden(array $hidden = []): array
     {
-        if (! empty($hidden)) {
+        if ($hidden !== []) {
             $this->hidden = array_merge($hidden);
         }
 
@@ -33,58 +37,78 @@ class CacheObserver extends BaseObserver
 
     public function handleHit(CacheHit $event): void
     {
-        $this->sendCache($event, [
-            'Key' => $event->key,
-            'Value' => $this->formatValue($event),
-        ], 'width: 120px', 'Hit');
+        if (! $this->shouldRecord($event)) {
+            return;
+        }
+
+        $this->recordCache($event, 'hit', ['value' => $this->formatValue($event)]);
     }
 
     public function handleMissed(CacheMissed $event): void
     {
-        $this->sendCache($event, [
-            'Key' => $event->key,
-        ], 'width: 120px', 'Missed');
+        if (! $this->shouldRecord($event)) {
+            return;
+        }
+
+        $this->recordCache($event, 'missed');
     }
 
     public function handleForgotten(KeyForgotten $event): void
     {
-        $this->sendCache($event, [
-            'Key' => $event->key,
-        ], 'width: 120px', 'Forget');
+        if (! $this->shouldRecord($event)) {
+            return;
+        }
+
+        $this->recordCache($event, 'forget');
     }
 
     public function handleWritten(KeyWritten $event): void
     {
-        $this->sendCache($event, [
-            'Key' => $event->key,
-            'Value' => $this->formatValue($event),
-            'Expiration' => $this->formatExpiration($event),
-        ], 'width: 120px', 'Set');
-    }
-
-    protected function sendCache(CacheEvent $event, array $data, string $headerStyle = '', string $label = ''): void
-    {
-        if (! $this->isEnabled('cache') || $this->shouldIgnore($event)) {
+        if (! $this->shouldRecord($event)) {
             return;
         }
 
-        $payload = new TableV2Payload(
-            $data,
-            $headerStyle,
-            'cache',
-            $this->label ?: $label
-        );
+        $this->recordCache($event, 'set', [
+            'value' => $this->formatValue($event),
+            'expiration' => $this->formatExpiration($event),
+        ]);
+    }
 
-        $laradumps = new LaraDumps();
+    private function shouldRecord(CacheEvent $event): bool
+    {
+        $requestId = Lens::requestId();
+        if ($requestId === null || Lens::full('cache') || ! Lens::recordsTab('cache')) {
+            return false;
+        }
 
-        $laradumps->send($payload);
+        if ($this->enabledForRequest !== $requestId) {
+            $this->enabledForRequest = $requestId;
+            $this->enabledCache = Config::lensObserver('cache');
+        }
 
-        match ($label) {
-            'Hit' => $laradumps->blue(),
-            'Missed' => $laradumps->warning(),
-            'Forget' => $laradumps->red(),
-            default => $laradumps->green(),
-        };
+        return $this->enabledCache && ! $this->shouldIgnore($event);
+    }
+
+    private function recordCache(CacheEvent $event, string $op, array $extra = []): void
+    {
+        if (array_key_exists('value', $extra) && ! $this->plain($extra['value'])) {
+            $extra['value'] = WireEncoder::encode($extra['value'])[0];
+        }
+
+        Capture::record(Capture::item(new ItemPayload('cache', [
+            'op' => $op,
+            'key' => $event->key,
+            'store' => $event->storeName ?? null,
+        ] + $extra)));
+    }
+
+    private function plain(mixed $value): bool
+    {
+        if ($value === null || is_scalar($value)) {
+            return ! is_string($value) || strlen($value) <= 2000;
+        }
+
+        return is_array($value) && count($value) <= 20 && array_filter($value, fn (mixed $item): bool => $item !== null && ! is_scalar($item)) === [];
     }
 
     private function shouldIgnore(mixed $event): bool
@@ -110,8 +134,15 @@ class CacheObserver extends BaseObserver
 
     private function formatExpiration(KeyWritten $event): int|null|float
     {
-        return property_exists($event, 'seconds') // @phpstan-ignore-line
-            ? $event->seconds
-            : ($event->minutes ?? 0) * 60;
+        $vars = get_object_vars($event);
+        if (array_key_exists('seconds', $vars)) {
+            $seconds = $vars['seconds'];
+
+            return is_int($seconds) || is_float($seconds) ? $seconds : null;
+        }
+
+        $minutes = $vars['minutes'] ?? 0;
+
+        return (is_int($minutes) || is_float($minutes) ? $minutes : 0) * 60;
     }
 }

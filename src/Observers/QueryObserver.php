@@ -2,23 +2,58 @@
 
 namespace LaraDumps\LaraDumps\Observers;
 
-use Illuminate\Database\Events\QueryExecuted;
-use Illuminate\Http\Request;
+use Illuminate\Contracts\Debug\ExceptionHandler;
+use Illuminate\Database\Events\{ConnectionEvent, QueryExecuted, TransactionBeginning, TransactionCommitted, TransactionRolledBack};
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\{DB, Event};
-use LaraDumps\LaraDumps\Actions\{IgnoreQuerySqlPattern, IgnoreRoutePattern};
+use Illuminate\View\ViewException;
+use LaraDumps\LaraDumps\Actions\PatternMatcher;
+use LaraDumps\LaraDumps\LaraDumps;
+use LaraDumps\LaraDumps\Lens\Lens;
 use LaraDumps\LaraDumps\Payloads\QueriesPayload;
-use LaraDumps\LaraDumpsCore\Actions\Config;
-use LaraDumps\LaraDumpsCore\LaraDumps;
-use Spatie\Backtrace\{Backtrace, Frame};
+use LaraDumps\LaraDumps\Support\JobContext;
+use LaraDumps\LaraDumpsCore\Dispatcher\Capture;
 use Throwable;
 
 class QueryObserver extends BaseObserver
 {
+    protected bool $lensOnly = false;
+
+    private const BACKTRACE_LIMIT = 50;
+
+    private ?QueryRequestContext $requestContext = null;
+
     public function register(): void
     {
-        Event::listen(QueryExecuted::class, fn (QueryExecuted $query) => $this->handle($query));
+        Event::listen(QueryExecuted::class, $this->timed(fn (QueryExecuted $query) => $this->handle($query)));
+
+        Event::listen(
+            [TransactionBeginning::class, TransactionCommitted::class, TransactionRolledBack::class],
+            fn (ConnectionEvent $event) => $this->handleTransaction($event)
+        );
+
+        $this->listenForFailedQueries();
     }
 
+    private function listenForFailedQueries(): void
+    {
+        try {
+            $handler = app(ExceptionHandler::class);
+
+            $handler->reportable(function (QueryException $exception): void {
+                $this->handleFailed($exception);
+            });
+
+            $handler->reportable(function (ViewException $exception): void {
+                if ($exception->getPrevious() instanceof QueryException) {
+                    $this->handleFailed($exception->getPrevious());
+                }
+            });
+        } catch (Throwable) {
+        }
+    }
+
+    /** @api */
     public function enable(?string $label = ''): void
     {
         $this->label = $label;
@@ -26,6 +61,7 @@ class QueryObserver extends BaseObserver
         $this->enabled = true;
     }
 
+    /** @api */
     public function disable(): void
     {
         DB::disableQueryLog();
@@ -34,180 +70,260 @@ class QueryObserver extends BaseObserver
 
     private function handle(QueryExecuted $query): void
     {
-        if (! $this->isEnabled('queries')) {
+        if (! $this->shouldObserve('queries') || $this->isExplainQuery($query->sql)) {
             return;
         }
 
         try {
-            $sql = DB::getQueryGrammar()->substituteBindingsIntoRawSql($query->sql, $query->bindings);
-
-            if ($this->isExplainQuery($query->sql)) {
+            $ctx = $this->requestContext();
+            if ($this->skipped((float) $query->time, $query->sql, $ctx)) {
                 return;
             }
 
-            if (IgnoreRoutePattern::execute()) {
+            $sql = $query->connection->getQueryGrammar()->substituteBindingsIntoRawSql($query->sql, $query->bindings);
+
+            if ($ctx['sql_patterns'] !== [] && PatternMatcher::any($ctx['sql_patterns'], $sql, false)) {
                 return;
             }
 
-            if (IgnoreQuerySqlPattern::execute($sql)) {
+            $source = $this->resolveSource(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, self::BACKTRACE_LIMIT));
+            if ($source === null) {
                 return;
             }
 
-            $queries = $this->buildQueryPayload($query, $sql);
+            [$frame, $trace] = $source;
+            $connectionName = $query->connectionName;
+            $database = $query->connection->getDatabaseName();
+            $driver = $query->connection->getDriverName();
+            $queryData = [
+                'sql' => $sql,
+                'pattern' => $query->sql,
+                'bindings' => $query->bindings,
+                'time' => $query->time,
+                'connectionName' => $connectionName,
+                'readWriteType' => get_object_vars($query)['readWriteType'] ?? null,
+            ];
 
-            $payload = new QueriesPayload($queries);
-            $payload->setFrame($this->parseFrame());
+            if (! $this->isEnabled('queries') && Capture::onlySink('lens')) {
+                $this->recordDeferredToLens($connectionName, $database, $driver, $queryData, $trace, $ctx, $frame);
+
+                return;
+            }
+
+            $queries = $this->buildQueryPayload($connectionName, $database, $driver, $queryData, $trace, $ctx) + ['explain_nodes' => []];
+
+            $this->sendPayload($this->payload($queries, $frame));
+        } catch (Throwable) {
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $queryData
+     * @param  list<array{file: string, line: int}>  $trace
+     * @param  array{origin: string, argv: mixed, uri: string, method: string, kind: ?string, ignored: bool, sql_patterns: list<string>}  $ctx
+     * @param  null|array{file: string, line: int}  $frame
+     */
+    private function recordDeferredToLens(
+        ?string $connectionName,
+        ?string $database,
+        string $driver,
+        array $queryData,
+        array $trace,
+        array $ctx,
+        ?array $frame,
+    ): void {
+        $job = JobContext::current();
+        $stub = [
+            'type' => 'queries',
+            'body' => [
+                'connectionName' => $connectionName,
+                'query' => [
+                    'sql' => $queryData['sql'],
+                    'pattern' => $queryData['pattern'],
+                    'time' => $queryData['time'],
+                ],
+            ],
+            'src' => $frame,
+        ];
+
+        Lens::recordDeferred($stub, function () use ($connectionName, $database, $driver, $queryData, $trace, $ctx, $frame, $job): array {
+            $queries = $this->buildQueryPayload($connectionName, $database, $driver, $queryData, $trace, $ctx) + ['explain_nodes' => []];
+            $item = Capture::item($this->payload($queries, $frame));
+            if ($job !== null) {
+                $item['job'] = $job;
+            }
+
+            return $item;
+        });
+    }
+
+    private function handleTransaction(ConnectionEvent $event): void
+    {
+        if (! $this->shouldObserve('queries')) {
+            return;
+        }
+
+        try {
+            if ($this->skipped()) {
+                return;
+            }
+
+            [$verb, $color] = match (true) {
+                $event instanceof TransactionBeginning => ['begin', 'blue'],
+                $event instanceof TransactionCommitted => ['commit', 'blue'],
+                default => ['rollback', 'orange'],
+            };
+
+            $source = $this->resolveSource(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, self::BACKTRACE_LIMIT));
+            if ($source === null) {
+                return;
+            }
+
+            [$frame, $trace] = $source;
+
+            $queries = $this->buildQueryPayload($event->connectionName, $event->connection->getDatabaseName(), $event->connection->getDriverName(), [
+                'sql' => $verb === 'begin' ? 'begin transaction' : $verb,
+                'bindings' => [],
+                'time' => null,
+                'connectionName' => $event->connectionName,
+            ], $trace) + ['transaction' => $verb];
+
+            $payload = $this->payload($queries, $frame);
+            $payload->fold(label: 'transaction', color: $color);
 
             $this->sendPayload($payload);
         } catch (Throwable) {
         }
     }
 
-    private function isExplainQuery(string $sql): bool
+    public function handleFailed(QueryException $exception): void
     {
-        return str_starts_with(strtolower(ltrim($sql)), 'explain format=json');
+        if (! $this->shouldObserve('queries')) {
+            return;
+        }
+
+        try {
+            if ($this->skipped(0.0)) {
+                return;
+            }
+
+            $connection = DB::connection($exception->getConnectionName());
+            $sql = $connection->getQueryGrammar()->substituteBindingsIntoRawSql($exception->getSql(), $exception->getBindings());
+            $previous = $exception->getPrevious();
+            $reason = $previous instanceof Throwable && $previous->getMessage() !== '' ? $previous->getMessage() : $exception->getMessage();
+
+            $source = $this->resolveSource($exception->getTrace());
+            if ($source === null) {
+                return;
+            }
+
+            [$frame, $trace] = $source;
+
+            $queries = $this->buildQueryPayload($exception->getConnectionName(), $connection->getDatabaseName(), $connection->getDriverName(), [
+                'sql' => $sql,
+                'pattern' => $exception->getSql(),
+                'bindings' => $exception->getBindings(),
+                'time' => null,
+                'connectionName' => $exception->getConnectionName(),
+            ], $trace) + ['failed' => true, 'error' => mb_strimwidth($reason, 0, 500, '...')];
+
+            $payload = $this->payload($queries, $frame);
+            $payload->fold(label: 'failed', color: 'red');
+
+            $this->sendPayload($payload);
+        } catch (Throwable) {
+        }
     }
 
-    private function parseFrame(): array|Frame
+    /** @param  null|array{origin: string, argv: mixed, uri: string, method: string, kind: ?string, ignored: bool, sql_patterns: list<string>}  $ctx */
+    private function skipped(?float $queryMs = null, ?string $pattern = null, ?array $ctx = null): bool
     {
-        return app(LaraDumps::class)->parseFrame(Backtrace::create());
+        if (($ctx ?? $this->requestContext())['ignored']) {
+            return true;
+        }
+
+        if (! $this->isEnabled('queries') && Lens::full('queries')) {
+            if ($queryMs !== null) {
+                Lens::overflow('queries', $queryMs, $pattern);
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private function isExplainQuery(string $sql): bool
+    {
+        return str_starts_with(strtolower(ltrim($sql)), 'explain ');
+    }
+
+    /**
+     * @param  array<string, mixed>  $queries
+     * @param  null|array{file: string, line: int}  $frame
+     */
+    private function payload(array $queries, ?array $frame): QueriesPayload
+    {
+        $payload = new QueriesPayload($queries);
+
+        if ($frame !== null) {
+            $payload->setFrame($frame);
+        }
+
+        return $payload;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $frames
+     * @return null|array{0: null|array{file: string, line: int}, 1: list<array{file: string, line: int}>}
+     */
+    public function resolveSource(array $frames): ?array
+    {
+        return QuerySourceResolver::resolve($frames);
     }
 
     private function sendPayload(QueriesPayload $payload): void
     {
-        $dumper = new LaraDumps();
-        $dumper->send($payload, withFrame: false);
+        $this->capture('queries', $payload, function () use ($payload): void {
+            $dumper = new LaraDumps();
+            $dumper->send($payload, withFrame: false, queue: true);
 
-        $this->label && $dumper->label($this->label);
+            if ($this->label !== null && $this->label !== '') {
+                $dumper->label($this->label);
+            }
+        });
     }
 
-    private function buildQueryPayload(QueryExecuted $query, string $sql): array
+    /**
+     * @param  array<string, mixed>  $query
+     * @param  list<array{file: string, line: int}>  $trace
+     * @param  null|array{origin: string, argv: mixed, uri: string, method: string, kind: ?string, ignored: bool, sql_patterns: list<string>}  $ctx
+     * @return array<string, mixed>
+     */
+    private function buildQueryPayload(?string $connectionName, ?string $database, string $driver, array $query, array $trace, ?array $ctx = null): array
     {
-        $request = $this->resolveRequestContext();
-        $query->sql = $sql;
+        $request = $ctx ?? $this->requestContext();
 
         return [
-            'time' => $query->time,
-            'database' => $query->connection->getDatabaseName(),
-            'driver' => $query->connection->getDriverName(),
-            'connectionName' => $query->connectionName,
+            'time' => $query['time'],
+            'database' => $database,
+            'driver' => $driver,
+            'connectionName' => $connectionName,
             'query' => $query,
+            'trace' => $trace,
             'uri' => $request['uri'],
             'method' => $request['method'],
+            'kind' => $request['kind'],
             'origin' => $request['origin'],
             'argv' => $request['argv'],
-            'explain_nodes' => $this->maybeExplainQuery($query->sql),
         ];
     }
 
-    private function maybeExplainQuery(string $sql): array
+    /** @return array{origin: string, argv: mixed, uri: string, method: string, kind: ?string, ignored: bool, sql_patterns: list<string>} */
+    private function requestContext(): array
     {
-        if (! Config::get('queries.explain', false)) {
-            return [];
-        }
+        $this->requestContext ??= new QueryRequestContext();
 
-        if (! str_starts_with(strtolower($sql), 'select')) {
-            return [];
-        }
-
-        return $this->extractExplain($sql);
-    }
-
-    public function extractExplain(string $originalQuery): array
-    {
-        try {
-            $result = DB::select('EXPLAIN FORMAT=JSON '.$originalQuery);
-            DB::connection()->enableQueryLog();
-
-            $jsonText = $result[0]->{'EXPLAIN'} ?? null;
-
-            if (! $jsonText) {
-                return [];
-            }
-
-            /** @var array $data */
-            $data = json_decode($jsonText, true);
-
-            $problematicNodes = [];
-            $this->analyzeJsonExplainNode($data['query_block'] ?? $data, $problematicNodes);
-
-            return $problematicNodes;
-        } catch (Throwable) {
-            return [];
-        }
-    }
-
-    private function analyzeJsonExplainNode(array $node, array &$problematicNodes): void
-    {
-        $this->checkTableAccess($node, $problematicNodes);
-
-        foreach (['nested_loop', 'query_block', 'attached_condition', 'grouping_operation', 'table'] as $childKey) {
-            $this->processChildNode($node, $childKey, $problematicNodes);
-        }
-    }
-
-    private function checkTableAccess(array $node, array &$problematicNodes): void
-    {
-        if (! isset($node['table'])) {
-            return;
-        }
-
-        $accessType = strtolower($node['table']['access_type'] ?? '');
-        $usedKey = ! empty($node['table']['key']);
-
-        if ($accessType === 'all' && ! $usedKey) {
-            $problematicNodes[] = $node['table'];
-        }
-    }
-
-    private function processChildNode(array $node, string $childKey, array &$problematicNodes): void
-    {
-        if (empty($node[$childKey]) || ! is_array($node[$childKey])) {
-            return;
-        }
-
-        if ($this->isSequentialArray($node[$childKey])) {
-            foreach ($node[$childKey] as $childNode) {
-                if (is_array($childNode)) {
-                    $this->analyzeJsonExplainNode($childNode, $problematicNodes);
-                }
-            }
-
-            return;
-        }
-
-        $this->analyzeJsonExplainNode($node[$childKey], $problematicNodes);
-    }
-
-    private function isSequentialArray(array $array): bool
-    {
-        return array_keys($array) === range(0, count($array) - 1);
-    }
-
-    private function resolveRequestContext(): array
-    {
-        $request = request();
-        $queryString = $request->getQueryString();
-
-        return [
-            'origin' => $this->resolveRequestOrigin($request),
-            'argv' => $request->server('argv'),
-            'uri' => $this->buildRequestUri($request, $queryString),
-            'method' => $request->getMethod(),
-        ];
-    }
-
-    private function resolveRequestOrigin(Request $request): string
-    {
-        return ($request->server('argv') && $request->server('SCRIPT_NAME') === 'artisan')
-            ? 'console'
-            : 'http';
-    }
-
-    private function buildRequestUri(Request $request, ?string $queryString): string
-    {
-        return str($request->getPathInfo().($queryString ? "?$queryString" : ''))
-            ->ltrim('/')
-            ->toString();
+        return $this->requestContext->resolve();
     }
 }

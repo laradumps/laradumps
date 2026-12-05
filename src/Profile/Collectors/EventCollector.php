@@ -27,7 +27,7 @@ class EventCollector
 
     public function register(): void
     {
-        Event::listen('*', function (string $eventName, array $payload) {
+        Event::listen('*', function (string $eventName, array $payload): void {
             $this->handle($eventName, $payload);
         });
     }
@@ -50,7 +50,7 @@ class EventCollector
 
         $metadata = [
             'event' => $eventName,
-            'payload_type' => isset($payload[0]) ? get_class($payload[0]) : null,
+            'payload_type' => isset($payload[0]) ? $payload[0]::class : null,
         ];
 
         $this->manager->tracer()?->instantSpan('event', $name, 0, $metadata);

@@ -3,71 +3,55 @@
 namespace LaraDumps\LaraDumps\Observers;
 
 use Illuminate\Support\Facades\Event;
+use LaraDumps\LaraDumps\LaraDumps;
 use LaraDumps\LaraDumps\Payloads\BrainPayload;
-use LaraDumps\LaraDumpsCore\Actions\Dumper;
-use LaraDumps\LaraDumpsCore\LaraDumps;
+use LaraDumps\LaraDumpsCore\Actions\WireEncoder;
 use LaraDumps\LaraDumpsCore\Payloads\Payload;
 use ReflectionClass;
 use Spatie\Backtrace\{Backtrace, Frame};
 
 class BrainObserver extends BaseObserver
 {
+    protected bool $lensOnly = false;
+
+    /** @var array<string, string> */
+    private array $standaloneRuns = [];
+
     public function register(): void
     {
         Event::listen([
             'Brain\\Workflows\\Events\\*',
             'Brain\\Actions\\Events\\*',
-        ], fn (string $eventName, array $data) => $this->handle($data[0]));
+        ], function (string $eventName, array $data): void {
+            $event = $data[0] ?? null;
+            if (is_object($event)) {
+                $this->handle($event);
+            }
+        });
     }
 
     private function handle(object $event): void
     {
-        if (! $this->isEnabled('brain')) {
+        if (! $this->shouldObserve('brain')) {
             return;
         }
 
-        $runWorkflowId = $event->runWorkflowId ?? null;
+        $vars = get_object_vars($event);
+        $runWorkflowId = $vars['runWorkflowId'] ?? null;
 
-        if (blank($runWorkflowId)) {
-            return;
+        if (! is_string($runWorkflowId) || trim($runWorkflowId) === '') {
+            $action = $vars['action'] ?? null;
+            if (! is_string($action)) {
+                return;
+            }
+
+            $runWorkflowId = $this->resolveStandaloneRunId($event, $action);
         }
 
-        $backtrace = Backtrace::create();
+        $frame = $this->resolveOriginFrame();
+        $payload = $this->generatePayload($event, $vars, $runWorkflowId);
 
-        /** @var Frame $frame */
-        $frame = collect($backtrace->frames())
-            ->filter(fn ($frame) => $frame->applicationFrame)
-            ->filter(function ($frame) {
-                if (! $frame->applicationFrame) {
-                    return false;
-                }
-
-                $class = $frame->class ?? '';
-                $file = $frame->file ?? '';
-
-                if (str_contains($class, 'Brain\\Workflow')) {
-                    return false;
-                }
-
-                if (str_contains($class, 'Brain\\Action')) {
-                    return false;
-                }
-
-                if (str_contains($class, 'BrainObserver')) {
-                    return false;
-                }
-
-                if (str_contains($file, 'vendor')) {
-                    return false;
-                }
-
-                return true;
-            })
-            ->first();
-
-        $payload = $this->generatePayload($event, (string) $runWorkflowId);
-
-        $payload->setFrame(filled($frame) ? [
+        $payload->setFrame($frame instanceof Frame ? [
             'file' => $frame->file,
             'line' => $frame->lineNumber,
         ] : [
@@ -75,36 +59,68 @@ class BrainObserver extends BaseObserver
             'line' => 0,
         ]);
 
-        $this->sendPayload($payload);
+        $this->capture('brain', $payload, fn (): Payload => (new LaraDumps())->send($payload, withFrame: false, queue: true));
     }
 
-    private function generatePayload(object $event, string $runWorkflowId): Payload
+    private function resolveStandaloneRunId(object $event, string $action): string
     {
-        $className = get_class($event);
+        if ((new ReflectionClass($event))->getShortName() === 'Processing') {
+            return $this->standaloneRuns[$action] = 'action-'.bin2hex(random_bytes(8));
+        }
 
-        $payload = $event->payload;
-        $meta = $event->meta;
+        $runWorkflowId = $this->standaloneRuns[$action] ?? 'action-'.bin2hex(random_bytes(8));
+        unset($this->standaloneRuns[$action]);
 
-        $type = 'action';
+        return $runWorkflowId;
+    }
+
+    private function resolveOriginFrame(): ?Frame
+    {
+        $backtrace = Backtrace::create();
+
+        /** @var ?Frame $frame */
+        $frame = collect($backtrace->frames())
+            ->filter(fn (Frame $frame): bool => $this->isUserApplicationFrame($frame))
+            ->first();
+
+        return $frame;
+    }
+
+    private function isUserApplicationFrame(Frame $frame): bool
+    {
+        if (! $frame->applicationFrame) {
+            return false;
+        }
+
+        $class = $frame->class ?? '';
+        $file = $frame->file;
+
+        return ! str_contains($class, 'Brain\\Workflow')
+            && ! str_contains($class, 'Brain\\Action')
+            && ! str_contains($class, 'BrainObserver')
+            && ! str_contains($file, 'vendor');
+    }
+
+    /** @param array<string, mixed> $vars */
+    private function generatePayload(object $event, array $vars, string $runWorkflowId): Payload
+    {
+        $className = $event::class;
+        $rawMeta = $vars['meta'] ?? [];
+        $meta = is_array($rawMeta) ? $rawMeta : [];
 
         $brainClassName = match (true) {
-            str_contains($className, 'Actions') => $event->action,
-            str_contains($className, 'Workflows') => $event->workflow,
+            str_contains($className, 'Actions') && is_string($vars['action'] ?? null) => $vars['action'],
+            str_contains($className, 'Workflows') && is_string($vars['workflow'] ?? null) => $vars['workflow'],
             default => 'Unknown',
         };
 
         return new BrainPayload(
             className: $brainClassName,
             runWorkflowId: $runWorkflowId,
-            payload: Dumper::dump($payload),
+            payload: WireEncoder::encode($vars['payload'] ?? null),
             meta: $meta,
             status: (new ReflectionClass($event))->getShortName(),
-            type: $type
+            type: 'action'
         );
-    }
-
-    private function sendPayload(Payload $payload): void
-    {
-        (new LaraDumps())->send($payload, withFrame: false);
     }
 }

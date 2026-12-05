@@ -1,15 +1,17 @@
 <?php
 
+declare(strict_types=1);
+
 namespace LaraDumps\LaraDumps\Payloads;
 
-use LaraDumps\LaraDumpsCore\Payloads\{Label, Payload, Screen};
+use LaraDumps\LaraDumpsCore\Payloads\Payload;
 
 class QueriesPayload extends Payload
 {
     public function __construct(
-        private array $queries = [],
-        private string $screen = 'queries',
-        private string $label = ''
+        private readonly array $queries = [],
+        private readonly string $screen = 'queries',
+        private readonly string $label = ''
     ) {}
 
     public function type(): string
@@ -22,13 +24,13 @@ class QueriesPayload extends Payload
         return $this->queries;
     }
 
-    public function toScreen(): array|Screen
+    public function screen(): ?string
     {
-        return new Screen($this->screen);
+        return $this->screen;
     }
 
-    public function withLabel(): array|Label
+    public function label(): ?string
     {
-        return new Label($this->label);
+        return $this->label;
     }
 }

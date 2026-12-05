@@ -5,7 +5,7 @@ use Illuminate\Queue\Events\JobProcessing;
 use LaraDumps\LaraDumpsCore\LaraDumps;
 use LaraDumps\LaraDumpsCore\Payloads\{DumpPayload, Payload};
 
-$requestId = fn () => (new LaraDumps())->send(new DumpPayload('x'), withFrame: false)->toArray()['request_id'];
+$requestId = fn () => (new LaraDumps())->send(new DumpPayload('x'), withFrame: false)->toArray()['trace'];
 
 it('keeps the request_id for sync jobs and starts a new one for queued jobs', function () use ($requestId) {
     Payload::startRequest();

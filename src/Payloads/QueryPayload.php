@@ -4,7 +4,7 @@ namespace LaraDumps\LaraDumps\Payloads;
 
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
-use LaraDumps\LaraDumpsCore\Payloads\{Label, Payload, Screen};
+use LaraDumps\LaraDumpsCore\Payloads\Payload;
 
 class QueryPayload extends Payload
 {
@@ -30,13 +30,8 @@ class QueryPayload extends Payload
         return 'query';
     }
 
-    public function toScreen(): array|Screen
+    public function label(): ?string
     {
-        return new Screen('home');
-    }
-
-    public function withLabel(): array|Label
-    {
-        return new Label('Queries');
+        return 'Queries';
     }
 }

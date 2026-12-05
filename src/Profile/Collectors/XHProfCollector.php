@@ -53,7 +53,7 @@ class XHProfCollector
             $data = xhprof_disable();
             $this->running = false;
 
-            if (! empty($data)) {
+            if ($data !== []) {
                 $start = microtime(true);
                 $this->processData($data);
                 $this->manager->addOverheadMs((microtime(true) - $start) * 1000);
@@ -159,8 +159,7 @@ class XHProfCollector
                         'function' => $child,
                         'source' => 'xhprof',
                         'calls' => $stats['ct'] ?? 1,
-                    ],
-                    origin: null
+                    ]
                 );
 
                 $this->manager->addEntry($entry);

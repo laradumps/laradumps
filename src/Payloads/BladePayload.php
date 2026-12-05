@@ -1,18 +1,18 @@
 <?php
 
+declare(strict_types=1);
+
 namespace LaraDumps\LaraDumps\Payloads;
 
-use LaraDumps\LaraDumpsCore\Actions\Dumper;
-use LaraDumps\LaraDumpsCore\Payloads\{Label, Payload, Screen};
+use LaraDumps\LaraDumpsCore\Actions\WireEncoder;
+use LaraDumps\LaraDumpsCore\Payloads\Payload;
 
 class BladePayload extends Payload
 {
     public function __construct(
         public mixed $dump,
     ) {
-        [$pre, $id] = Dumper::dump($this->dump);
-        $this->setDumpId($id);
-        $this->setOriginalContent($this->dump);
+        [$pre] = WireEncoder::encode($this->dump);
 
         $this->dump = $pre;
     }
@@ -27,15 +27,5 @@ class BladePayload extends Payload
         return [
             'dump' => $this->dump,
         ];
-    }
-
-    public function toScreen(): array|Screen
-    {
-        return new Screen('home');
-    }
-
-    public function withLabel(): array|Label
-    {
-        return [];
     }
 }

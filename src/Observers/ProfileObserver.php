@@ -20,7 +20,7 @@ use LaraDumps\LaraDumpsCore\Actions\Config;
 
 class ProfileObserver extends BaseObserver
 {
-    private ProfileManager $manager;
+    private readonly ProfileManager $manager;
 
     private bool $collectorsRegistered = false;
 
@@ -30,6 +30,7 @@ class ProfileObserver extends BaseObserver
 
     private bool $finalized = false;
 
+    /** @api */
     public function __construct()
     {
         $this->manager = new ProfileManager();
@@ -37,7 +38,11 @@ class ProfileObserver extends BaseObserver
 
     public function register(): void
     {
-        $this->registerCollectors();
+        // Collectors (one is Event::listen('*')) cost on every event: only register up front when every request is
+        // profiled. A manual startProfile() registers them in start().
+        if (boolval(Config::get('app.observers.profiler.auto_middleware', false))) {
+            $this->registerCollectors();
+        }
     }
 
     public function getManager(): ProfileManager
@@ -55,7 +60,7 @@ class ProfileObserver extends BaseObserver
 
         $this->manager->setTracer(new ProfileTracer($this->manager));
 
-        if ($this->xhprofCollector) {
+        if ($this->xhprofCollector instanceof XHProfCollector) {
             $this->xhprofCollector->start();
         }
     }
@@ -70,7 +75,6 @@ class ProfileObserver extends BaseObserver
 
         $this->controllerCollector?->stopController();
 
-        $this->manager->tracer()?->shutdown();
         $this->manager->setTracer(null);
 
         return $this->manager->stop();
@@ -91,7 +95,6 @@ class ProfileObserver extends BaseObserver
 
         $this->controllerCollector?->stopController();
 
-        $this->manager->tracer()?->shutdown();
         $this->manager->setTracer(null);
 
         $this->manager->finalize();
@@ -112,9 +115,10 @@ class ProfileObserver extends BaseObserver
 
     public function isEnabled(string $key): bool
     {
-        return boolval(Config::get('observers.'.$key, false)) || $this->enabled;
+        return Config::observer($key) || $this->enabled;
     }
 
+    /** @api */
     public function isActive(): bool
     {
         return $this->manager->isActive();
@@ -159,16 +163,16 @@ class ProfileObserver extends BaseObserver
 
     private function shouldRegisterCollector(string $type): bool
     {
-        return boolval(Config::get("profiler.capture.{$type}", true));
+        return boolval(Config::get("app.observers.profiler.capture.{$type}", true));
     }
 
     private function shouldEnableXHProf(): bool
     {
-        if (! boolval(Config::get('profiler.xhprof', false))) {
+        if (! boolval(Config::get('app.observers.profiler.xhprof', false))) {
             return false;
         }
 
-        if (! boolval(Config::get('profiler.capture.method', true))) {
+        if (! boolval(Config::get('app.observers.profiler.capture.method', true))) {
             return false;
         }
 

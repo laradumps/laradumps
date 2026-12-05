@@ -2,17 +2,21 @@
 
 namespace LaraDumps\LaraDumps\Observers;
 
-use Illuminate\Queue\Events\{JobFailed, JobProcessed, JobProcessing, JobQueued};
+use Illuminate\Queue\Events\{JobExceptionOccurred, JobFailed, JobProcessed, JobProcessing, JobQueued};
 use Illuminate\Queue\Jobs\Job;
 use Illuminate\Support\Facades\Event;
+use LaraDumps\LaraDumps\LaraDumps;
+use LaraDumps\LaraDumps\Lens\LensJobs;
 use LaraDumps\LaraDumps\Payloads\JobPayload;
 use LaraDumps\LaraDumps\Support\JobContext;
-use LaraDumps\LaraDumpsCore\LaraDumps;
 use LaraDumps\LaraDumpsCore\Payloads\Payload;
 use LaraDumps\LaraDumpsCore\Support\CodeSnippet;
+use Laravel\Horizon\Horizon;
 
 class JobsObserver extends BaseObserver
 {
+    protected bool $lensOnly = false;
+
     public function register(): void
     {
         Event::listen([
@@ -21,11 +25,15 @@ class JobsObserver extends BaseObserver
             JobProcessed::class,
             JobFailed::class,
         ], fn (object $event) => $this->handle($event));
+
+        Event::listen(JobExceptionOccurred::class, fn (JobExceptionOccurred $event): bool => LensJobs::track($event));
     }
 
     private function handle(object $event): void
     {
-        if (! $this->isEnabled('jobs')) {
+        $forLens = LensJobs::track($event);
+
+        if (! $this->shouldObserve('jobs') || ($forLens && ! $this->isEnabled('jobs'))) {
             return;
         }
 
@@ -44,7 +52,7 @@ class JobsObserver extends BaseObserver
             $payload->setCodeSnippet($snippet);
         }
 
-        $this->sendPayload($payload);
+        $this->capture('jobs', $payload, fn () => $this->sendPayload($payload));
 
         if ($event instanceof JobProcessed || $event instanceof JobFailed) {
             JobContext::pop();
@@ -53,7 +61,7 @@ class JobsObserver extends BaseObserver
 
     private function generatePayload(object $event): Payload
     {
-        $className = get_class($event);
+        $className = $event::class;
         $job = $this->extractJob($event);
 
         $jobId = $this->extractJobPayloadAttribute($event, 'uuid');
@@ -64,8 +72,32 @@ class JobsObserver extends BaseObserver
             status: $this->getLabelClassNameBased($className),
             jobId: $jobId,
             displayName: $displayName,
-            exceptionMessage: $event instanceof JobFailed ? $event->exception->getMessage() : ''
+            exceptionMessage: $event instanceof JobFailed ? $event->exception->getMessage() : '',
+            horizon: $this->horizonUrl($event),
         );
+    }
+
+    private function horizonUrl(object $event): ?string
+    {
+        $connection = $event->connectionName ?? null;
+
+        if (! class_exists(Horizon::class) || ! is_string($connection) || config("queue.connections.{$connection}.driver") !== 'redis') {
+            return null;
+        }
+
+        $rawPath = config('horizon.path', 'horizon');
+        $path = trim(is_string($rawPath) ? $rawPath : 'horizon', '/');
+        $domain = config('horizon.domain');
+
+        if (! is_string($domain) || $domain === '') {
+            return url($path);
+        }
+
+        $appUrl = config('app.url');
+        $parsed = parse_url(is_string($appUrl) ? $appUrl : '', PHP_URL_SCHEME);
+        $scheme = is_string($parsed) && $parsed !== '' ? $parsed : 'https';
+
+        return "{$scheme}://{$domain}/{$path}";
     }
 
     private function extractJob(object $event): mixed
@@ -88,15 +120,25 @@ class JobsObserver extends BaseObserver
 
     private function extractJobPayloadAttribute(object $event, string $attribute): string
     {
-        if (method_exists($event, 'payload') && isset($event->payload()[$attribute])) {
-            return $event->payload()[$attribute];
+        if (method_exists($event, 'payload')) {
+            return $this->attributeFromPayload($event->payload(), $attribute) ?? 'unknown';
         }
 
-        if (isset($event->job) && method_exists($event->job, 'payload') && isset($event->job->payload()[$attribute])) {
-            return $event->job->payload()[$attribute];
+        $job = property_exists($event, 'job') ? $event->job : null;
+        if (is_object($job) && method_exists($job, 'payload')) {
+            return $this->attributeFromPayload($job->payload(), $attribute) ?? 'unknown';
         }
 
         return 'unknown';
+    }
+
+    private function attributeFromPayload(mixed $payload, string $attribute): ?string
+    {
+        if (is_array($payload) && is_string($payload[$attribute] ?? null)) {
+            return $payload[$attribute];
+        }
+
+        return null;
     }
 
     private function getLabelClassNameBased(string $className): string
@@ -112,6 +154,6 @@ class JobsObserver extends BaseObserver
 
     private function sendPayload(Payload $payload): void
     {
-        (new LaraDumps())->send($payload);
+        (new LaraDumps())->send($payload, queue: true);
     }
 }

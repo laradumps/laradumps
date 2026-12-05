@@ -1,9 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 namespace LaraDumps\LaraDumps\Payloads;
 
-use LaraDumps\LaraDumpsCore\Actions\Dumper;
-use LaraDumps\LaraDumpsCore\Payloads\{Label, Payload, Screen};
+use LaraDumps\LaraDumpsCore\Actions\WireEncoder;
+use LaraDumps\LaraDumpsCore\Payloads\Payload;
 
 class JobPayload extends Payload
 {
@@ -13,9 +15,8 @@ class JobPayload extends Payload
         public string $jobId,
         public string $displayName,
         public string $exceptionMessage = '',
-    ) {
-        $this->setOriginalContent(get_defined_vars());
-    }
+        public ?string $horizon = null,
+    ) {}
 
     public function type(): string
     {
@@ -25,21 +26,12 @@ class JobPayload extends Payload
     public function content(): array
     {
         return [
-            'job' => Dumper::dump($this->job),
+            'job' => WireEncoder::encode($this->job),
             'status' => $this->status,
             'job_id' => $this->jobId,
             'display_name' => $this->displayName,
             'exception_message' => $this->exceptionMessage,
+            'horizon' => $this->horizon,
         ];
-    }
-
-    public function toScreen(): array|Screen
-    {
-        return new Screen('jobs');
-    }
-
-    public function withLabel(): array|Label
-    {
-        return [];
     }
 }

@@ -3,6 +3,7 @@
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 use Illuminate\View\Compilers\BladeCompiler;
+use Illuminate\View\View;
 use LaraDumps\LaraDumps\LaraDumps;
 use LaraDumps\LaraDumps\Payloads\{BladePayload, ModelPayload};
 use Spatie\Backtrace\Backtrace;
@@ -11,9 +12,9 @@ if (! function_exists('dsBlade')) {
     function dsBlade(mixed $args): void
     {
         $frame = collect(debug_backtrace())
-            ->filter(function ($frame) {
+            ->filter(function (array $frame): bool {
                 /** @var array $frame */
-                return $frame['function'] === 'render' && $frame['class'] === 'Illuminate\View\View'; // @phpstan-ignore-line
+                return $frame['function'] === 'render' && $frame['class'] === View::class; // @phpstan-ignore-line
             })->first();
 
         /** @var BladeCompiler $blade
@@ -35,10 +36,8 @@ if (! function_exists('dsBlade')) {
 
         if ($args instanceof Model) {
             $payload = new ModelPayload($args);
-            $payload->setDumpId(uniqid());
         } else {
             $payload = new BladePayload($args);
-            // $payload->setDumpId($id);
         }
 
         $payload->setFrame($frame);

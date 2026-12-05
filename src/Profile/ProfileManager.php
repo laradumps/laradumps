@@ -17,9 +17,9 @@ class ProfileManager
 
     private array $entries = [];
 
-    private ProfileStack $stack;
+    private readonly ProfileStack $stack;
 
-    private int $maxEntries;
+    private readonly int $maxEntries;
 
     private array $captureConfig = [];
 
@@ -34,11 +34,8 @@ class ProfileManager
     public function __construct()
     {
         $this->stack = new ProfileStack();
-        // Config::get may return false while running tests (to disable observers).
-        // Treat a boolean false as "no-value" and fall back to the provided default
-        // so test runs still get sensible profiler defaults.
-        $max = Config::get('profiler.max_entries', 1000);
-        $this->maxEntries = intval($max === false ? 1000 : $max);
+        $max = Config::get('app.observers.profiler.max_entries', 1000);
+        $this->maxEntries = is_numeric($max) ? (int) $max : 1000;
         $this->loadCaptureConfig();
     }
 
@@ -52,6 +49,7 @@ class ProfileManager
         return $this->tracer;
     }
 
+    /** @api */
     public function getStartTime(): float
     {
         return $this->startTime;
@@ -74,21 +72,11 @@ class ProfileManager
 
     private function loadCaptureConfig(): void
     {
-        // When running in tests Config::get may return boolean false to signal
-        // "disabled". Treat that as "no value provided" and fall back to the
-        // declared default so the profiler behaves predictably in unit tests.
-        $this->captureConfig = [
-            'app' => (Config::get('profiler.capture.app', true) === false) ? true : boolval(Config::get('profiler.capture.app', true)),
-            'events' => (Config::get('profiler.capture.events', true) === false) ? true : boolval(Config::get('profiler.capture.events', true)),
-            'queries' => (Config::get('profiler.capture.queries', true) === false) ? true : boolval(Config::get('profiler.capture.queries', true)),
-            'eloquent' => (Config::get('profiler.capture.eloquent', true) === false) ? true : boolval(Config::get('profiler.capture.eloquent', true)),
-            'views' => (Config::get('profiler.capture.views', true) === false) ? true : boolval(Config::get('profiler.capture.views', true)),
-            'controller' => (Config::get('profiler.capture.controller', true) === false) ? true : boolval(Config::get('profiler.capture.controller', true)),
-            'http' => (Config::get('profiler.capture.http', true) === false) ? true : boolval(Config::get('profiler.capture.http', true)),
-            'cache' => (Config::get('profiler.capture.cache', true) === false) ? true : boolval(Config::get('profiler.capture.cache', true)),
-            'jobs' => (Config::get('profiler.capture.jobs', true) === false) ? true : boolval(Config::get('profiler.capture.jobs', true)),
-            'method' => (Config::get('profiler.capture.method', true) === false) ? true : boolval(Config::get('profiler.capture.method', true)),
-        ];
+        $this->captureConfig = [];
+
+        foreach (['app', 'events', 'queries', 'eloquent', 'views', 'controller', 'http', 'cache', 'jobs', 'method'] as $type) {
+            $this->captureConfig[$type] = boolval(Config::get("app.observers.profiler.capture.{$type}", true));
+        }
     }
 
     public function start(?string $label = null): void
@@ -107,7 +95,6 @@ class ProfileManager
             type: 'app',
             name: 'app(start)',
             startMs: 0,
-            parentId: null,
             metadata: [
                 'php_version' => PHP_VERSION,
                 'laravel_version' => app()->version(),
@@ -141,9 +128,7 @@ class ProfileManager
             return;
         }
 
-        if ($this->endTime === null) {
-            $this->endTime = microtime(true) * 1000;
-        }
+        $this->endTime ??= microtime(true) * 1000;
 
         foreach ($this->entries as $entry) {
             if ($entry->id === $this->rootEntryId && $entry->durationMs === null) {
@@ -175,13 +160,14 @@ class ProfileManager
             return;
         }
 
-        if ($entry->parentId === null && $this->stack->current()) {
+        if ($entry->parentId === null && $this->stack->current() !== null) {
             $entry->parentId = $this->stack->current();
         }
 
         $this->entries[] = $entry;
     }
 
+    /** @api */
     public function getCurrentParentId(): ?string
     {
         return $this->stack->current();
@@ -196,6 +182,7 @@ class ProfileManager
         return (microtime(true) * 1000) - $this->startTime;
     }
 
+    /** @api */
     public function getEntries(): array
     {
         return $this->entries;
@@ -223,7 +210,7 @@ class ProfileManager
             'total_duration_ms' => round($totalDuration, 3),
             'wall_duration_ms' => round($wallDuration, 3),
             'overhead_ms' => round($this->overheadMs, 3),
-            'entries' => array_map(fn (ProfileEntry $e) => $e->toArray(), $this->entries),
+            'entries' => array_map(fn (ProfileEntry $e): array => $e->toArray(), $this->entries),
             'summary' => $this->buildSummary($selfTimes),
         ];
     }
@@ -244,33 +231,16 @@ class ProfileManager
         }
     }
 
+    /** @api */
     public function getOverheadMs(): float
     {
         return $this->overheadMs;
     }
 
+    /** @return array<string, ?float> */
     private function computeSelfTimes(): array
     {
-        $entriesById = [];
-
-        foreach ($this->entries as $entry) {
-            $entriesById[$entry->id] = $entry;
-        }
-
-        $childrenSum = [];
-
-        foreach ($this->entries as $entry) {
-            if ($entry->durationMs === null || $entry->parentId === null) {
-                continue;
-            }
-
-            if (! isset($entriesById[$entry->parentId])) {
-                continue;
-            }
-
-            $childrenSum[$entry->parentId] = ($childrenSum[$entry->parentId] ?? 0.0) + $entry->durationMs;
-        }
-
+        $childrenSum = $this->sumChildrenDurations();
         $selfTimes = [];
 
         foreach ($this->entries as $entry) {
@@ -286,6 +256,26 @@ class ProfileManager
         return $selfTimes;
     }
 
+    /** @return array<string, float> */
+    private function sumChildrenDurations(): array
+    {
+        $entriesById = [];
+        foreach ($this->entries as $entry) {
+            $entriesById[$entry->id] = true;
+        }
+
+        $childrenSum = [];
+        foreach ($this->entries as $entry) {
+            if ($entry->durationMs === null || $entry->parentId === null || ! isset($entriesById[$entry->parentId])) {
+                continue;
+            }
+
+            $childrenSum[$entry->parentId] = ($childrenSum[$entry->parentId] ?? 0.0) + $entry->durationMs;
+        }
+
+        return $childrenSum;
+    }
+
     private function buildSummary(array $selfTimes): array
     {
         $summary = [
@@ -294,12 +284,10 @@ class ProfileManager
         ];
 
         foreach ($this->entries as $entry) {
-            if (! isset($summary['by_type'][$entry->type])) {
-                $summary['by_type'][$entry->type] = [
-                    'count' => 0,
-                    'total_duration_ms' => 0,
-                ];
-            }
+            $summary['by_type'][$entry->type] ??= [
+                'count' => 0,
+                'total_duration_ms' => 0,
+            ];
 
             $summary['by_type'][$entry->type]['count']++;
 
@@ -317,11 +305,13 @@ class ProfileManager
         return $summary;
     }
 
+    /** @api */
     public function getLabel(): ?string
     {
         return $this->label;
     }
 
+    /** @api */
     public function clear(): void
     {
         $this->isActive = false;
@@ -337,7 +327,7 @@ class ProfileManager
 
     public function measure(string $name, callable $callback, string $type = 'app', array $metadata = []): mixed
     {
-        if (! $this->isActive || $this->tracer === null) {
+        if (! $this->isActive || ! $this->tracer instanceof ProfileTracer) {
             return $callback();
         }
 
