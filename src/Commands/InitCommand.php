@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace LaraDumps\LaraDumps\Commands;
 
 use Illuminate\Console\Command;
@@ -15,16 +17,12 @@ use Symfony\Component\Yaml\Yaml;
 )]
 class InitCommand extends Command
 {
-    protected $signature = 'ds:init {pwd=0}';
+    protected $signature = 'ds:init {pwd?}';
 
     public function handle(): void
     {
-        /** @var string $pwd */
-        $pwd = $this->argument('pwd');
-
-        if ($pwd == '0' && isset($_ENV['IGNITION_LOCAL_SITES_PATH'])) {
-            $pwd = $_ENV['IGNITION_LOCAL_SITES_PATH'];
-        }
+        $pwd = $this->argument('pwd') ?? $_ENV['IGNITION_LOCAL_SITES_PATH'] ?? base_path();
+        $pwd = rtrim(is_string($pwd) ? $pwd : base_path(), DIRECTORY_SEPARATOR);
 
         if (Config::exists()) {
             ds('Welcome back to the LaraDumps!');
@@ -49,16 +47,16 @@ class InitCommand extends Command
 
         $mergedYaml = DefaultConfig::toArray();
 
-        if (isset($mergedYaml['app']) && is_array($mergedYaml['app'])) {
-            $mergedYaml['app']['project_path'] = $pwd.DIRECTORY_SEPARATOR;
+        if (isset($mergedYaml['project']) && is_array($mergedYaml['project'])) {
+            $mergedYaml['project'] = [...$mergedYaml['project'], ...Config::detectedProject(), 'path' => $pwd.DIRECTORY_SEPARATOR];
         }
 
-        $yaml = Yaml::dump($mergedYaml, 4, 2);
+        $yaml = Yaml::dump($mergedYaml, 5, 2, Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE);
         file_put_contents($newYaml, $yaml);
 
         ds('Welcome to the LaraDumps!');
 
-        $this->components->info('The <comment>laradumps.yaml</comment> configuration file was published at <comment>'.$pwd.'</comment>');
+        $this->components->info('The <comment>laradumps.yaml</comment> configuration file was published at <comment>'.$newYaml.'</comment>');
 
         if (AppendLaradumpsYamlToGitignore::handle()) {
             $this->components->info('<comment>laradumps.yaml</comment> was added to <comment>.gitignore</comment>');

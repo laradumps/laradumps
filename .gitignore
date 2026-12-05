@@ -8,3 +8,4 @@ composer.lock
 .env
 laradumps.yaml
 **/.DS_Store
+laradumps.yaml.bak

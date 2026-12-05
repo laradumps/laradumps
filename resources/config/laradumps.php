@@ -19,4 +19,17 @@ return [
             'telescope/*',
         ],
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Environment
+    |--------------------------------------------------------------------------
+    |
+    | Read here so `php artisan config:cache` keeps them: a cached config stops
+    | Laravel from loading .env, and LaraDumps reads these as env vars.
+    |
+    */
+    'env' => [
+        'LARADUMPS_DISPATCHER' => env('LARADUMPS_DISPATCHER'),
+    ],
 ];
