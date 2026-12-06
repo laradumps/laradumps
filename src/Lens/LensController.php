@@ -26,6 +26,7 @@ final class LensController
         ['DELETE', '#^pages/([^/]+)/baselines$#', 'removeBaseline'],
         ['GET', '#^pages/([^/]+)/compare/([^/]+)$#', 'compareMarkdown'],
         ['POST', '#^pages/([^/]+)/sync-config$#', 'syncConfig'],
+        ['POST', '#^pages/([^/]+)/observers$#', 'updateObserver'],
     ];
 
     public function handle(Request $request, string $path): Response
@@ -64,6 +65,7 @@ final class LensController
             'removeBaseline' => $this->removeBaseline($request, $args[0] ?? ''),
             'compareMarkdown' => $this->compareMarkdown($request, $args[0] ?? '', $args[1] ?? ''),
             'syncConfig' => $this->syncConfig($request, $args[0] ?? ''),
+            'updateObserver' => $this->updateObserver($request, $args[0] ?? ''),
             default => abort(404),
         };
     }
@@ -131,6 +133,7 @@ final class LensController
 
         if (! $isDelta) {
             $data['livewire'] = Config::lensObserver('livewire');
+            $data['observers'] = LensYamlObservers::state();
             $data['config_diff'] = Config::pendingSync();
         }
 
@@ -175,6 +178,22 @@ final class LensController
             'ok' => true,
             'changed' => $changed,
             'config_diff' => Config::pendingSync(),
+        ]);
+    }
+
+    public function updateObserver(Request $request, string $page): Response
+    {
+        $this->authorize($request, $page);
+
+        $error = LensYamlObservers::update($request->input('observer'), $request->input('enabled'));
+        if ($error !== null) {
+            return $this->json($request, ['error' => $error], 422);
+        }
+
+        return $this->json($request, [
+            'ok' => true,
+            'observers' => LensYamlObservers::state(),
+            'livewire' => Config::lensObserver('livewire'),
         ]);
     }
 

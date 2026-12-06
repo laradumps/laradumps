@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Config as LaravelConfig;
 use LaraDumps\LaraDumps\LaraDumpsServiceProvider;
 use LaraDumps\LaraDumps\Lens\{Lens, LensStore};
+use LaraDumps\LaraDumpsCore\Actions\Config;
 
 beforeEach(function () {
     LaravelConfig::set('app.key', 'base64:J25zZWRlc2VjdXJlMTIzNDU2Nzg5MDEyMzQ1Njc4OTA=');
@@ -287,4 +288,57 @@ it('reports config_diff on first page read and syncs laradumps.yaml on POST sync
         ->assertStatus(200)
         ->assertJsonPath('ok', true)
         ->assertJsonStructure(['config_diff' => ['missing', 'removed', 'legacy']]);
+});
+
+it('returns lens observer states and updates laradumps.yaml on POST observers', function () {
+    $dir = sys_get_temp_dir().'/ld_lens_ctrl_obs_'.bin2hex(random_bytes(4));
+    mkdir($dir);
+    $file = $dir.'/laradumps.yaml';
+    file_put_contents($file, "version: 3\napp:\n  in_testing: true\nlens:\n  enabled: true\n  observers:\n    cache: false\n    livewire: false\n");
+
+    $ref = new ReflectionClass(Config::class);
+    $pathProp = $ref->getProperty('configFilePath');
+    $cacheProp = $ref->getProperty('cachedContent');
+    $origPath = $pathProp->isInitialized() ? $pathProp->getValue() : null;
+    $origCache = $cacheProp->getValue();
+
+    try {
+        $pathProp->setValue(null, $file);
+        $cacheProp->setValue(null, null);
+
+        $page = bin2hex(random_bytes(16));
+        LensStore::append($page, ['id' => 'rec_1', 'kind' => 'page', 'method' => 'GET', 'path' => '/', 'route' => null, 'status' => 200, 'duration_ms' => 1, 'started_at' => 1, 'payloads' => [], 'dropped' => 0]);
+        $token = Lens::token($page, LENS_BROWSER);
+
+        $this->get("/_laradumps/lens/pages/{$page}?token={$token}")
+            ->assertOk()
+            ->assertJsonPath('observers.cache', false)
+            ->assertJsonPath('observers.livewire', false);
+
+        $this->postJson("/_laradumps/lens/pages/{$page}/observers?token={$token}", ['observer' => 'cache', 'enabled' => true])
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('observers.cache', true)
+            ->assertJsonPath('livewire', false);
+
+        $this->postJson("/_laradumps/lens/pages/{$page}/observers?token={$token}", ['observer' => 'livewire', 'enabled' => true])
+            ->assertOk()
+            ->assertJsonPath('observers.livewire', true)
+            ->assertJsonPath('livewire', true);
+
+        expect(file_get_contents($file))->toContain('cache: true')->toContain('livewire: true');
+
+        $this->postJson("/_laradumps/lens/pages/{$page}/observers?token={$token}", ['observer' => 'unknown', 'enabled' => true])
+            ->assertStatus(422);
+
+        $this->postJson("/_laradumps/lens/pages/{$page}/observers?token=wrong", ['observer' => 'cache', 'enabled' => false])
+            ->assertNotFound();
+    } finally {
+        if ($origPath !== null) {
+            $pathProp->setValue(null, $origPath);
+        }
+        $cacheProp->setValue(null, $origCache);
+        @unlink($file);
+        @rmdir($dir);
+    }
 });
