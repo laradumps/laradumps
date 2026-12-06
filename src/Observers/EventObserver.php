@@ -8,9 +8,9 @@ use LaraDumps\LaraDumpsCore\Actions\Config;
 
 class EventObserver extends BaseObserver
 {
-    private const MAX_EVENTS = 100;
+    private const int MAX_EVENTS = 100;
 
-    private const IGNORED_PREFIXES = [
+    private const array IGNORED_PREFIXES = [
         'Illuminate\\Database\\Events\\',
         'Illuminate\\Cache\\Events\\',
         'Illuminate\\Log\\Events\\',

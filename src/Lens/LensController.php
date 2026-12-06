@@ -8,7 +8,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class LensController
 {
-    private const ROUTES = [
+    private const array ROUTES = [
         ['GET', '#^loader\.js$#', 'loader'],
         ['GET', '#^livewire\.js$#', 'livewire'],
         ['GET', '#^app\.js$#', 'app'],

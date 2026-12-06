@@ -9,7 +9,7 @@ use LaraDumps\LaraDumpsCore\Actions\Config;
 
 class ViewObserver extends BaseObserver
 {
-    private const MAX_VIEWS = 100;
+    private const int MAX_VIEWS = 100;
 
     private ?string $enabledForRequest = null;
 

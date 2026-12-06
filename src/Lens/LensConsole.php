@@ -8,7 +8,7 @@ use Throwable;
 
 final class LensConsole
 {
-    private const SKIP = [
+    private const array SKIP = [
         'queue:work', 'queue:listen', 'horizon', 'horizon:work', 'schedule:work', 'schedule:run', 'serve',
         'octane:start', 'octane:frankenphp', 'octane:roadrunner', 'octane:swoole', 'reverb:start', 'pail',
         'tinker', 'list', 'help', 'completion', 'package:discover', '_complete',

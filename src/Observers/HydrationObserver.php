@@ -8,7 +8,7 @@ use LaraDumps\LaraDumpsCore\Actions\Config;
 
 class HydrationObserver extends BaseObserver
 {
-    private const WARNING_THRESHOLD = 100;
+    private const int WARNING_THRESHOLD = 100;
 
     private ?string $enabledForRequest = null;
 

@@ -10,7 +10,7 @@ use LaraDumps\LaraDumpsCore\Actions\Config;
 
 class NotificationObserver extends BaseObserver
 {
-    private const MAX_ITEMS = 100;
+    private const int MAX_ITEMS = 100;
 
     private ?string $enabledForRequest = null;
 

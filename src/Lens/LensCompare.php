@@ -11,7 +11,7 @@ namespace LaraDumps\LaraDumps\Lens;
  */
 final class LensCompare
 {
-    private const ORDER = ['added', 'more', 'slower', 'removed', 'fewer', 'same'];
+    private const array ORDER = ['added', 'more', 'slower', 'removed', 'fewer', 'same'];
 
     public static function timeMoved(float $before, float $after): bool
     {

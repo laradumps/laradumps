@@ -8,7 +8,7 @@ use Throwable;
 
 final class LensJobs
 {
-    public const PAYLOAD_KEY = 'laradumps_lens';
+    public const string PAYLOAD_KEY = 'laradumps_lens';
 
     /** @var null|array{uuid: ?string, request: ?string, backend: bool, record: string, name: string, queue: ?string} */
     private static ?array $capture = null;

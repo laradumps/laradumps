@@ -4,9 +4,9 @@ namespace LaraDumps\LaraDumps\Lens;
 
 final class LensBaselines
 {
-    public const FILE = 'baselines.json';
+    public const string FILE = 'baselines.json';
 
-    public const SEEN_FILE = 'seen.json';
+    public const string SEEN_FILE = 'seen.json';
 
     /** @param array<string, mixed> $record */
     public static function keyOf(array $record): ?string
