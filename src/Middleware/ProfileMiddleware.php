@@ -38,15 +38,11 @@ class ProfileMiddleware
 
     private function shouldProfile(): bool
     {
-        if (! boolval(Config::get('observers.profiler', false))) {
+        if (! Config::observer('profiler')) {
             return false;
         }
 
-        if (! boolval(Config::get('profiler.auto_middleware', false))) {
-            return false;
-        }
-
-        return true;
+        return boolval(Config::get('app.observers.profiler.auto_middleware', false));
     }
 
     private function buildLabel(Request $request): string

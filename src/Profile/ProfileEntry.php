@@ -6,19 +6,7 @@ class ProfileEntry
 {
     public string $id;
 
-    public string $type;
-
-    public string $name;
-
-    public float $startMs;
-
-    public ?float $durationMs = null;
-
     public ?float $selfDurationMs = null;
-
-    public ?string $parentId = null;
-
-    public array $metadata = [];
 
     public ?string $originClass = null;
 
@@ -29,23 +17,17 @@ class ProfileEntry
     public ?int $originLine = null;
 
     public function __construct(
-        string $type,
-        string $name,
-        float $startMs,
-        ?float $durationMs = null,
-        ?string $parentId = null,
-        array $metadata = [],
+        public string $type,
+        public string $name,
+        public float $startMs,
+        public ?float $durationMs = null,
+        public ?string $parentId = null,
+        public array $metadata = [],
         ?array $origin = null
     ) {
         $this->id = uniqid('pe_', true);
-        $this->type = $type;
-        $this->name = $name;
-        $this->startMs = $startMs;
-        $this->durationMs = $durationMs;
-        $this->parentId = $parentId;
-        $this->metadata = $metadata;
 
-        if ($origin) {
+        if ($origin !== null) {
             $this->originClass = $origin['class'] ?? null;
             $this->originMethod = $origin['method'] ?? null;
             $this->originFile = $origin['file'] ?? null;

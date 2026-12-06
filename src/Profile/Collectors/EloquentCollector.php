@@ -28,13 +28,13 @@ class EloquentCollector
         ];
 
         foreach ($events as $event) {
-            Event::listen("{$event}: *", function (string $eventName, array $payload) use ($event) {
-                $this->handle($event, $eventName, $payload);
+            Event::listen("{$event}: *", function (string $eventName, array $payload) use ($event): void {
+                $this->handle($event, $payload);
             });
         }
     }
 
-    private function handle(string $baseEvent, string $fullEventName, array $payload): void
+    private function handle(string $baseEvent, array $payload): void
     {
         if (! $this->manager->isActive()) {
             return;
@@ -49,7 +49,7 @@ class EloquentCollector
             return;
         }
 
-        $modelClass = get_class($model);
+        $modelClass = $model::class;
         $shortName = class_basename($modelClass);
         $action = str_replace('eloquent.', '', $baseEvent);
 

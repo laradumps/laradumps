@@ -3,7 +3,7 @@
 namespace LaraDumps\LaraDumps\Payloads;
 
 use Illuminate\Mail\SentMessage;
-use LaraDumps\LaraDumpsCore\Payloads\{Label, Payload, Screen};
+use LaraDumps\LaraDumpsCore\Payloads\Payload;
 use ReflectionClass;
 use Symfony\Component\Mime\Part\{DataPart, File};
 
@@ -17,8 +17,8 @@ class MailPayload extends Payload
         SentMessage $sentMessage,
         array $details,
         string $messageId,
-        private string $screen = 'mail',
-        private string $label = ''
+        private readonly string $screen = 'mail',
+        private readonly string $label = ''
     ) {
         $sentMessage = $sentMessage->getOriginalMessage();
 
@@ -79,13 +79,13 @@ class MailPayload extends Payload
         return $this->mailProperties;
     }
 
-    public function toScreen(): array|Screen
+    public function screen(): ?string
     {
-        return new Screen($this->screen);
+        return $this->screen;
     }
 
-    public function withLabel(): array|Label
+    public function label(): ?string
     {
-        return new Label($this->label);
+        return $this->label;
     }
 }

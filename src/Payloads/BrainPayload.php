@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace LaraDumps\LaraDumps\Payloads;
 
-use LaraDumps\LaraDumpsCore\Payloads\{Label, Payload, Screen};
+use LaraDumps\LaraDumpsCore\Payloads\Payload;
 
+/** @api */
 class BrainPayload extends Payload
 {
     public function __construct(
@@ -18,16 +21,6 @@ class BrainPayload extends Payload
     public function type(): string
     {
         return 'brain';
-    }
-
-    public function toScreen(): array|Screen
-    {
-        return new Screen('brain');
-    }
-
-    public function withLabel(): array|Label
-    {
-        return [];
     }
 
     public function content(): array

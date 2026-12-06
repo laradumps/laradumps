@@ -17,7 +17,7 @@ class ControllerCollector
 
     public function register(): void
     {
-        Event::listen(RouteMatched::class, function (RouteMatched $event) {
+        Event::listen(RouteMatched::class, function (RouteMatched $event): void {
             $this->handleRouteMatched($event);
         });
     }
@@ -58,14 +58,14 @@ class ControllerCollector
         $this->currentControllerSpan = $this->manager->tracer()
             ?->beginScopedSpan('controller', $name, $metadata);
 
-        if ($this->currentControllerSpan) {
+        if ($this->currentControllerSpan instanceof ScopedSpan) {
             $this->manager->setContextEntryId($this->currentControllerSpan->spanId());
         }
     }
 
     public function stopController(): void
     {
-        if ($this->currentControllerSpan) {
+        if ($this->currentControllerSpan instanceof ScopedSpan) {
             $this->currentControllerSpan->end();
             $this->currentControllerSpan = null;
         }

@@ -1,10 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace LaraDumps\LaraDumps\Payloads;
 
 use Illuminate\Database\Eloquent\Model;
-use LaraDumps\LaraDumpsCore\Actions\Dumper;
-use LaraDumps\LaraDumpsCore\Payloads\{Label, Payload, Screen};
+use LaraDumps\LaraDumpsCore\Actions\WireEncoder;
+use LaraDumps\LaraDumpsCore\Payloads\Payload;
 
 class ModelPayload extends Payload
 {
@@ -23,19 +25,9 @@ class ModelPayload extends Payload
         $relations = $this->model->relationsToArray();
 
         return [
-            'relations' => $this->model->relationsToArray() ? Dumper::dump($relations) : [],
-            'className' => get_class($this->model),
-            'attributes' => Dumper::dump($this->model->attributesToArray()),
+            'relations' => $relations !== [] ? WireEncoder::encode($relations) : [],
+            'className' => $this->model::class,
+            'attributes' => WireEncoder::encode($this->model->attributesToArray()),
         ];
-    }
-
-    public function toScreen(): array|Screen
-    {
-        return new Screen('home');
-    }
-
-    public function withLabel(): array|Label
-    {
-        return [];
     }
 }

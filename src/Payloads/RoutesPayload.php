@@ -4,12 +4,12 @@ namespace LaraDumps\LaraDumps\Payloads;
 
 use Illuminate\Routing\Route;
 use Illuminate\Support\{Arr, Str};
-use LaraDumps\LaraDumpsCore\Payloads\{Label, Payload, Screen};
+use LaraDumps\LaraDumpsCore\Payloads\Payload;
 
 class RoutesPayload extends Payload
 {
     public function __construct(
-        private string|array $except = []
+        private readonly string|array $except = []
     ) {}
 
     public function type(): string
@@ -61,13 +61,8 @@ class RoutesPayload extends Payload
         ];
     }
 
-    public function toScreen(): array|Screen
+    public function label(): ?string
     {
-        return new Screen('home');
-    }
-
-    public function withLabel(): array|Label
-    {
-        return new Label('Routes');
+        return 'Routes';
     }
 }

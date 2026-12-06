@@ -16,16 +16,16 @@ class ViewCollector
 
     public function register(): void
     {
-        Event::listen('composing: *', function (string $eventName, array $payload) {
-            $this->handleComposing($eventName, $payload);
+        Event::listen('composing: *', function (string $eventName, array $payload): void {
+            $this->handleComposing($payload);
         });
 
-        Event::listen('creating: *', function (string $eventName, array $payload) {
-            $this->handleCreating($eventName, $payload);
+        Event::listen('creating: *', function (string $eventName, array $payload): void {
+            $this->handleCreating($payload);
         });
     }
 
-    private function handleComposing(string $eventName, array $payload): void
+    private function handleComposing(array $payload): void
     {
         if (! $this->manager->isActive()) {
             return;
@@ -44,7 +44,7 @@ class ViewCollector
         $viewPath = $view->getPath();
 
         $shortPath = $this->getShortPath($viewPath);
-        $name = $shortPath ?: $viewName;
+        $name = $shortPath ?? $viewName;
 
         $metadata = [
             'view' => $viewName,
@@ -54,12 +54,12 @@ class ViewCollector
 
         $span = $this->manager->tracer()?->beginSpan('view', $name, $metadata);
 
-        if ($span !== null) {
+        if ($span instanceof ProfileSpan) {
             $this->viewStack[$viewName][] = $span;
         }
     }
 
-    private function handleCreating(string $eventName, array $payload): void
+    private function handleCreating(array $payload): void
     {
         if (! $this->manager->isActive()) {
             return;
@@ -72,11 +72,11 @@ class ViewCollector
 
         $viewName = $view->getName();
 
-        if (! empty($this->viewStack[$viewName])) {
+        if (isset($this->viewStack[$viewName]) && $this->viewStack[$viewName] !== []) {
             $span = array_pop($this->viewStack[$viewName]);
             $this->manager->tracer()?->endSpan($span);
 
-            if (empty($this->viewStack[$viewName])) {
+            if ($this->viewStack[$viewName] === []) {
                 unset($this->viewStack[$viewName]);
             }
         }
@@ -84,7 +84,7 @@ class ViewCollector
 
     private function getShortPath(?string $path): ?string
     {
-        if (! $path) {
+        if ($path === null || $path === '') {
             return null;
         }
 

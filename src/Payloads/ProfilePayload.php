@@ -2,7 +2,7 @@
 
 namespace LaraDumps\LaraDumps\Payloads;
 
-use LaraDumps\LaraDumpsCore\Payloads\{Label, Payload, Screen};
+use LaraDumps\LaraDumpsCore\Payloads\Payload;
 
 class ProfilePayload extends Payload
 {
@@ -14,12 +14,7 @@ class ProfilePayload extends Payload
         private readonly float $totalDurationMs,
         private readonly array $entries,
         private readonly array $summary
-    ) {
-        $this->setOriginalContent([
-            'label' => $label,
-            'total_duration_ms' => $totalDurationMs,
-        ]);
-    }
+    ) {}
 
     public static function fromProfileData(array $data): self
     {
@@ -52,13 +47,8 @@ class ProfilePayload extends Payload
         ];
     }
 
-    public function toScreen(): array|Screen
+    public function label(): ?string
     {
-        return new Screen('profiler');
-    }
-
-    public function withLabel(): array|Label
-    {
-        return new Label($this->label);
+        return $this->label;
     }
 }

@@ -13,7 +13,7 @@ class AppCollector
 
     public function register(): void
     {
-        Event::listen('bootstrapped: *', function (string $eventName, array $payload) {
+        Event::listen('bootstrapped: *', function (string $eventName, array $payload): void {
             $bootstrapperClass = substr($eventName, strlen('bootstrapped: '));
             $this->handleBootstrapped($bootstrapperClass);
         });

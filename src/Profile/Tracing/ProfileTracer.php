@@ -15,6 +15,7 @@ final class ProfileTracer
         private readonly ProfileManager $manager
     ) {}
 
+    /** @api */
     public static function isAvailable(): bool
     {
         return true;
@@ -92,8 +93,6 @@ final class ProfileTracer
             array_pop($this->spanStack);
         }
     }
-
-    public function shutdown(): void {}
 
     private function currentParentId(): ?string
     {

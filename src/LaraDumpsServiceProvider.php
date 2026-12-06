@@ -3,34 +3,38 @@
 namespace LaraDumps\LaraDumps;
 
 use Illuminate\Contracts\Http\Kernel;
-use Illuminate\Database\Query\Builder;
-use Illuminate\Support\{Collection, ServiceProvider, Stringable};
-use Illuminate\Support\Facades\{Blade, Route};
-use Illuminate\Testing\TestResponse;
-use Illuminate\View\View;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Http\Events\RequestHandled;
+use Illuminate\Routing\Events\{PreparingResponse, ResponsePrepared, RouteMatched};
+use Illuminate\Support\Facades\{App, Blade, Event, Route};
+use Illuminate\Support\ServiceProvider;
 use LaraDumps\LaraDumps\Actions\DefaultConfig;
-use LaraDumps\LaraDumps\Commands\InitCommand;
+use LaraDumps\LaraDumps\Commands\{CheckCommand, InitCommand, LensCompareCommand, LensQueriesCommand, LensRequestsCommand};
+use LaraDumps\LaraDumps\Lens\{Lens, LensConsole, LensController, LensGuard, LensJobs, LensMiddleware};
 use LaraDumps\LaraDumps\Middleware\ProfileMiddleware;
 use LaraDumps\LaraDumps\Observers\{BrainObserver,
     CacheObserver,
     CommandObserver,
     DumpObserver,
+    EventObserver,
     GateObserver,
     HttpClientObserver,
+    HydrationObserver,
     JobsObserver,
-    LivewireObserver,
     LogObserver,
     MailObserver,
+    NotificationObserver,
     ProfileObserver,
     QueryObserver,
     RequestObserver,
+    RouteInspectorObserver,
     ScheduledCommandObserver,
-    SlowQueryObserver};
-use LaraDumps\LaraDumps\Payloads\QueryPayload;
+    ViewObserver};
 use LaraDumps\LaraDumps\Profile\ProfileManager;
-use LaraDumps\LaraDumpsCore\Actions\{Config, Dumper};
-use LaraDumps\LaraDumpsCore\Payloads\{DumpPayload, TableV2Payload};
-use Livewire\Mechanisms\HandleComponents\HandleComponents;
+use LaraDumps\LaraDumps\Support\{JobContext, MacroRegistrar, ModelCaster};
+use LaraDumps\LaraDumpsCore\Actions\{Config, WireEncoder};
+use LaraDumps\LaraDumpsCore\Dispatcher\{Buffer, Capture};
+use LaraDumps\LaraDumpsCore\Payloads\Payload;
 
 class LaraDumpsServiceProvider extends ServiceProvider
 {
@@ -40,6 +44,8 @@ class LaraDumpsServiceProvider extends ServiceProvider
             define('LARADUMPS_REQUEST_ID', uniqid());
         }
 
+        WireEncoder::addCasters([Model::class => ModelCaster::cast(...)]);
+
         $this->publishes([
             __DIR__.'/../resources/config/laradumps.php' => config_path('laradumps.php'),
         ], 'laradumps-config');
@@ -48,7 +54,9 @@ class LaraDumpsServiceProvider extends ServiceProvider
 
         $this->bootObservers();
 
-        $this->commands([InitCommand::class]);
+        $this->bootLens();
+
+        $this->commands([InitCommand::class, CheckCommand::class, LensRequestsCommand::class, LensQueriesCommand::class, LensCompareCommand::class]);
 
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'laradumps');
     }
@@ -60,7 +68,17 @@ class LaraDumpsServiceProvider extends ServiceProvider
             'laradumps'
         );
 
+        $this->exportCachedEnv();
+
         Config::registerDefaults(DefaultConfig::packageDefaults());
+
+        $this->registerCaptureContext();
+
+        $this->app->booting(function (): void {
+            if (Lens::enabled()) {
+                $this->hideLensFromDebugbar();
+            }
+        });
 
         $file = str_replace('/', DIRECTORY_SEPARATOR, __DIR__.'/functions.php');
 
@@ -78,23 +96,22 @@ class LaraDumpsServiceProvider extends ServiceProvider
         $this->app->singleton(QueryObserver::class);
         $this->app->singleton(HttpClientObserver::class);
         $this->app->singleton(DumpObserver::class);
-        $this->app->singleton(SlowQueryObserver::class);
         $this->app->singleton(BrainObserver::class);
         $this->app->singleton(ProfileObserver::class);
         $this->app->singleton(RequestObserver::class);
-        $this->app->singleton(LivewireObserver::class);
-        $this->app->singleton(ProfileManager::class, function () {
-            return app(ProfileObserver::class)->getManager();
-        });
+        $this->app->singleton(HydrationObserver::class);
+        $this->app->singleton(EventObserver::class);
+        $this->app->singleton(ViewObserver::class);
+        $this->app->singleton(NotificationObserver::class);
+        $this->app->singleton(RouteInspectorObserver::class);
+        $this->app->singleton(ProfileManager::class, fn () => app(ProfileObserver::class)->getManager());
 
-        $this->registerMacros();
+        MacroRegistrar::register();
     }
 
     private function createDirectives(): void
     {
-        Blade::directive('ds', function ($args) {
-            return "<?php dsBlade($args); ?>";
-        });
+        Blade::directive('ds', fn (mixed $args): string => '<?php dsBlade('.(is_scalar($args) ? (string) $args : '').'); ?>');
     }
 
     private function bootObservers(): void
@@ -110,29 +127,145 @@ class LaraDumpsServiceProvider extends ServiceProvider
         app(QueryObserver::class)->register();
         app(MailObserver::class)->register();
         app(DumpObserver::class)->register();
-        app(SlowQueryObserver::class)->register();
         app(BrainObserver::class)->register();
         app(ProfileObserver::class)->register();
-        app(LivewireObserver::class)->register();
+        app(HydrationObserver::class)->register();
+        app(EventObserver::class)->register();
+        app(ViewObserver::class)->register();
+        app(NotificationObserver::class)->register();
+        app(RouteInspectorObserver::class)->register();
 
         $this->registerProfileMiddleware();
-        $this->registerLivewireRoute();
+        $this->bootBuffer();
     }
 
-    private function registerLivewireRoute(): void
+    private function registerCaptureContext(): void
     {
-        if (class_exists(HandleComponents::class) && config('app.debug')) {
-            Route::post(LivewireObserver::SELECT_URI, [LivewireObserver::class, 'select']);
+        Capture::context(static function (Payload $payload): array {
+            if ($payload->type() === 'jobs') {
+                return [];
+            }
+
+            $job = JobContext::current();
+
+            return $job === null ? [] : ['job' => $job];
+        });
+    }
+
+    private function bootLens(): void
+    {
+        Capture::addSink(static function (array $payload): void {
+            Lens::record($payload);
+        }, 'lens');
+
+        Event::listen('Laravel\Octane\Events\RequestReceived', static function (): void {
+            Lens::markOctane();
+            Lens::discard();
+        });
+
+        if (! Lens::enabled() && ! Lens::enabledForWorker()) {
+            return;
+        }
+
+        LensJobs::register();
+
+        if ($this->app->runningInConsole() && ! $this->app->runningUnitTests()) {
+            LensConsole::register();
+        }
+
+        if (! Lens::enabled()) {
+            return;
+        }
+
+        if (! $this->app->runningInConsole() && ! $this->app->runningUnitTests()) {
+            $this->app->booted(static fn () => Lens::markBooted());
+            $this->app->make(Kernel::class)->pushMiddleware(LensMiddleware::class);
+            $this->listenLensPhases();
+        }
+
+        $this->registerLensRoutes();
+    }
+
+    private function listenLensPhases(): void
+    {
+        $events = [
+            RouteMatched::class => 'routed',
+            PreparingResponse::class => 'preparing',
+            ResponsePrepared::class => 'prepared',
+            RequestHandled::class => 'handled',
+        ];
+
+        foreach ($events as $event => $phase) {
+            if (class_exists($event)) {
+                Event::listen($event, static fn () => Lens::mark($phase));
+            }
+        }
+    }
+
+    public function hideLensFromDebugbar(): void
+    {
+        $except = config('debugbar.except');
+
+        if (! is_array($except) || in_array('_laradumps*', $except, true)) {
+            return;
+        }
+
+        config(['debugbar.except' => [...$except, '_laradumps*']]);
+    }
+
+    public function registerLensRoutes(): void
+    {
+        Route::any('/_laradumps/lens/{path}', [LensController::class, 'handle'])
+            ->where('path', '.*')
+            ->middleware(LensGuard::class);
+    }
+
+    /**
+     * With `config:cache` Laravel skips .env, so the LARADUMPS_* values the config captured go back into the env.
+     * A real env var still wins.
+     */
+    private function exportCachedEnv(): void
+    {
+        if (! App::configurationIsCached()) {
+            return;
+        }
+
+        foreach ((array) config('laradumps.env', []) as $name => $value) {
+            $this->restoreEnvEntry($name, $value);
+        }
+    }
+
+    private function restoreEnvEntry(mixed $name, mixed $value): void
+    {
+        if (! is_string($name) || ! str_starts_with($name, 'LARADUMPS_') || ! is_scalar($value) || $value === '') {
+            return;
+        }
+
+        if (getenv($name) !== false && getenv($name) !== '') {
+            return;
+        }
+
+        $formatted = is_bool($value) ? ($value ? 'true' : 'false') : (string) $value;
+        putenv($name.'='.$formatted);
+        $_ENV[$name] = $formatted;
+    }
+
+    private function bootBuffer(): void
+    {
+        $buffer = Buffer::class;
+
+        if (class_exists($buffer)) {
+            $buffer::listen($this->app);
         }
     }
 
     private function registerProfileMiddleware(): void
     {
-        if (! boolval(Config::get('observers.profiler', false))) {
+        if (! Config::observer('profiler')) {
             return;
         }
 
-        if (! boolval(Config::get('profiler.auto_middleware', false))) {
+        if (! boolval(Config::get('app.observers.profiler.auto_middleware', false))) {
             return;
         }
 
@@ -142,85 +275,5 @@ class LaraDumpsServiceProvider extends ServiceProvider
 
         $kernel = $this->app->make(Kernel::class);
         $kernel->pushMiddleware(ProfileMiddleware::class);
-    }
-
-    private function registerMacros(): void
-    {
-        Collection::macro('ds', function (string $label = '') {
-            $laradumps = new LaraDumps();
-            $laradumps->write($this->all());
-
-            if ($label) {
-                $laradumps->label($label);
-            }
-
-            return $this;
-        });
-
-        Stringable::macro('ds', function (string $label = '') {
-            $laradumps = new LaraDumps();
-            $laradumps->write((string) $this);
-
-            if ($label) {
-                $laradumps->label($label);
-            }
-
-            return $this;
-        });
-
-        Builder::macro('ds', function () {
-            $payload = new QueryPayload($this);
-            $payload->setDumpId(uniqid());
-
-            $laradumps = new LaraDumps();
-            $laradumps->send($payload);
-
-            return $this;
-        });
-
-        TestResponse::macro('ds', function () {
-            $data = $this->original instanceof View
-                ? $this->original->getData()
-                : $this->original;
-
-            $payload = new TableV2Payload([
-                'Status' => $this->getStatusCode(),
-                'Headers' => Dumper::dump($this->headers->all())[0],
-                'Data' => Dumper::dump($data)[0],
-                'Exception' => Dumper::dump($this->exceptions->all())[0],
-            ]);
-
-            $laradumps = new LaraDumps();
-            $laradumps->send($payload);
-            $laradumps->label('Test Response');
-
-            return $this;
-        });
-
-        if (runningInTest() && function_exists('expect')) {
-            expect()->extend('ds', function () {
-                $frame = array_values(
-                    array_filter(debug_backtrace(), function (array $frame) {
-                        return $frame['function'] === '__call' && $frame['class'] === 'Pest\Expectation'; // @phpstan-ignore-line
-                    })
-                )[0];
-
-                $frame = [
-                    'file' => data_get($frame, 'file'),
-                    'line' => data_get($frame, 'line'),
-                ];
-
-                $laradumps = new LaraDumps();
-
-                [$pre, $id] = Dumper::dump($this->value);
-
-                $payload = new DumpPayload($pre, $this->value, variableType: gettype($this->value));
-                $payload->setDumpId($id);
-
-                $payload->setFrame($frame);
-                $laradumps->send($payload, withFrame: false);
-                $laradumps->label('Pest Expectation');
-            });
-        }
     }
 }

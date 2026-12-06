@@ -14,10 +14,10 @@ readonly class CacheCollector
 
     public function register(): void
     {
-        Event::listen(CacheHit::class, fn ($event) => $this->handle('hit', $event));
-        Event::listen(CacheMissed::class, fn ($event) => $this->handle('miss', $event));
-        Event::listen(KeyWritten::class, fn ($event) => $this->handle('write', $event));
-        Event::listen(KeyForgotten::class, fn ($event) => $this->handle('forget', $event));
+        Event::listen(CacheHit::class, fn (CacheHit $event) => $this->handle('hit', $event));
+        Event::listen(CacheMissed::class, fn (CacheMissed $event) => $this->handle('miss', $event));
+        Event::listen(KeyWritten::class, fn (KeyWritten $event) => $this->handle('write', $event));
+        Event::listen(KeyForgotten::class, fn (KeyForgotten $event) => $this->handle('forget', $event));
     }
 
     private function handle(string $action, object $event): void
@@ -30,7 +30,7 @@ readonly class CacheCollector
             return;
         }
 
-        $key = $event->key ?? 'unknown';
+        $key = property_exists($event, 'key') && is_string($event->key) ? $event->key : 'unknown';
         $shortKey = strlen($key) > 30 ? substr($key, 0, 30).'...' : $key;
 
         $name = "cache({$action}: {$shortKey})";

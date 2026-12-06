@@ -11,6 +11,7 @@ class ProfileStack
         $this->stack[] = $entryId;
     }
 
+    /** @api */
     public function pop(): ?string
     {
         return array_pop($this->stack);
@@ -18,7 +19,7 @@ class ProfileStack
 
     public function current(): ?string
     {
-        if (empty($this->stack)) {
+        if ($this->stack === []) {
             return null;
         }
 
@@ -30,13 +31,15 @@ class ProfileStack
         $this->stack = [];
     }
 
+    /** @api */
     public function depth(): int
     {
         return count($this->stack);
     }
 
+    /** @api */
     public function isEmpty(): bool
     {
-        return empty($this->stack);
+        return $this->stack === [];
     }
 }

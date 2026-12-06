@@ -20,9 +20,10 @@ final class JobContext
     /** @return array{job_id: string, display_name: string}|null */
     public static function current(): ?array
     {
-        return empty(self::$stack) ? null : self::$stack[array_key_last(self::$stack)];
+        return self::$stack === [] ? null : self::$stack[array_key_last(self::$stack)];
     }
 
+    /** @api */
     public static function clear(): void
     {
         self::$stack = [];

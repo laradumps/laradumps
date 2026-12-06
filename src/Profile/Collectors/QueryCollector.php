@@ -14,7 +14,7 @@ class QueryCollector
 
     public function register(): void
     {
-        Event::listen(QueryExecuted::class, function (QueryExecuted $query) {
+        Event::listen(QueryExecuted::class, function (QueryExecuted $query): void {
             $this->handle($query);
         });
     }
@@ -43,7 +43,7 @@ class QueryCollector
             'database' => $query->connection->getDatabaseName(),
         ];
 
-        $this->manager->tracer()?->instantSpan('sql', $name, $query->time, $metadata);
+        $this->manager->tracer()?->instantSpan('sql', $name, (float) $query->time, $metadata);
     }
 
     private function formatSql(QueryExecuted $query): string
@@ -60,18 +60,15 @@ class QueryCollector
         $sql = trim($sql);
         $type = strtoupper(explode(' ', $sql)[0]);
 
-        // SELECT ... FROM table / INSERT INTO table
-        if (preg_match('/^(?:SELECT|INSERT)\s+.*?\s+(?:FROM|INTO)\s+[`"\[]?(\w+)/i', $sql, $matches)) {
+        if (preg_match('/^(?:SELECT|INSERT)\s+.*?\s+(?:FROM|INTO)\s+[`"\[]?(\w+)/i', $sql, $matches) === 1) {
             return "sql({$type} {$matches[1]})";
         }
 
-        // UPDATE table SET ... / DELETE FROM table
-        if (preg_match('/^(?:UPDATE|DELETE\s+FROM)\s+[`"\[]?(\w+)/i', $sql, $matches)) {
+        if (preg_match('/^(?:UPDATE|DELETE\s+FROM)\s+[`"\[]?(\w+)/i', $sql, $matches) === 1) {
             return "sql({$type} {$matches[1]})";
         }
 
-        // DELETE FROM table (alternative)
-        if (preg_match('/^DELETE\s+.*?\s+FROM\s+[`"\[]?(\w+)/i', $sql, $matches)) {
+        if (preg_match('/^DELETE\s+.*?\s+FROM\s+[`"\[]?(\w+)/i', $sql, $matches) === 1) {
             return "sql({$type} {$matches[1]})";
         }
 

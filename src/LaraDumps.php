@@ -5,15 +5,12 @@ namespace LaraDumps\LaraDumps;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Mail\Mailable;
-use LaraDumps\LaraDumps\Observers\{CacheObserver, CommandObserver, GateObserver, HttpClientObserver, LivewireObserver, ProfileObserver, QueryObserver, ScheduledCommandObserver};
+use LaraDumps\LaraDumps\Observers\ProfileObserver;
 use LaraDumps\LaraDumps\Payloads\{ContextPayload, MailablePayload, MarkdownPayload, ModelPayload, ProfilePayload, RoutesPayload};
 use LaraDumps\LaraDumps\Profile\ProfileManager;
-use LaraDumps\LaraDumps\Support\JobContext;
-use LaraDumps\LaraDumpsCore\Dispatcher\Dispatcher;
 use LaraDumps\LaraDumpsCore\LaraDumps as BaseLaraDumps;
-use LaraDumps\LaraDumpsCore\Payloads\Payload;
-use Livewire\Volt\Component;
 
+/** @api */
 class LaraDumps extends BaseLaraDumps
 {
     protected function beforeWrite(mixed $args): Closure
@@ -26,13 +23,6 @@ class LaraDumps extends BaseLaraDumps
                     $payload,
                     uniqid(),
                 ];
-            }
-
-            if (class_exists(Component::class)
-                && $args instanceof Component) {
-                app(LivewireObserver::class)->pin($args->getName());
-
-                return [[], null];
             }
 
             return parent::beforeWrite($args)();
@@ -55,29 +45,11 @@ class LaraDumps extends BaseLaraDumps
     public function model(Model ...$models): LaraDumps
     {
         foreach ($models as $model) {
-            if ($model instanceof Model) {
-                $payload = new ModelPayload($model);
-                $this->send($payload);
-            }
+            $payload = new ModelPayload($model);
+            $this->send($payload);
         }
 
         return $this;
-    }
-
-    /**
-     * Display all queries that are executed with custom label
-     */
-    public function queriesOn(string $label = ''): void
-    {
-        app(QueryObserver::class)->enable($label);
-    }
-
-    /**
-     * Stop displaying queries
-     */
-    public function queriesOff(): void
-    {
-        app(QueryObserver::class)->disable();
     }
 
     /**
@@ -92,24 +64,6 @@ class LaraDumps extends BaseLaraDumps
         return $this;
     }
 
-    /**
-     * Display all HTTP Client requests that are executed with custom label
-     */
-    public function httpOn(string $label = ''): self
-    {
-        app(HttpClientObserver::class)->enable($label);
-
-        return $this;
-    }
-
-    /**
-     * Stop displaying HTTP Client requests
-     */
-    public function httpOff(): void
-    {
-        app(HttpClientObserver::class)->disable();
-    }
-
     /*
      * Sends rendered markdown
      */
@@ -119,74 +73,6 @@ class LaraDumps extends BaseLaraDumps
         $this->send($payload);
 
         return $this;
-    }
-
-    /**
-     * Dump all Jobs that are dispatched with custom label
-     */
-    public function cacheOn(string $label = ''): self
-    {
-        app(CacheObserver::class)->enable($label);
-
-        return $this;
-    }
-
-    /**
-     * Stop dumping Jobs
-     */
-    public function cacheOff(): void
-    {
-        app(CacheObserver::class)->disable();
-    }
-
-    /**
-     * Dump all Commands with custom label
-     */
-    public function commandsOn(?string $label = null): self
-    {
-        app(CommandObserver::class)->enable($label);
-
-        return $this;
-    }
-
-    /**
-     * Stop dumping Commands
-     */
-    public function commandsOff(): void
-    {
-        app(CommandObserver::class)->disable();
-    }
-
-    /**
-     * Dump Scheduled Commands with custom label
-     */
-    public function scheduledCommandOn(?string $label = null): void
-    {
-        app(ScheduledCommandObserver::class)->enable($label);
-    }
-
-    /**
-     * Dump all Gate & Policy checkes with custom label
-     */
-    public function gateOn(?string $label = null): void
-    {
-        app(GateObserver::class)->enable($label);
-    }
-
-    /**
-     * Stop dumping Scheduled Commands
-     */
-    public function scheduledCommandOff(): void
-    {
-        app(ScheduledCommandObserver::class)->disable();
-    }
-
-    /**
-     * Stop dumping Gate
-     */
-    public function gateOff(): void
-    {
-        app(GateObserver::class)->disable();
     }
 
     /**
@@ -211,7 +97,7 @@ class LaraDumps extends BaseLaraDumps
     {
         $profileData = app(ProfileObserver::class)->stop();
 
-        if (! empty($profileData)) {
+        if ($profileData !== []) {
             $payload = ProfilePayload::fromProfileData($profileData);
             $this->send($payload);
         }
@@ -230,7 +116,7 @@ class LaraDumps extends BaseLaraDumps
     {
         $profileData = app(ProfileObserver::class)->buildData();
 
-        if (! empty($profileData)) {
+        if ($profileData !== []) {
             $this->send(ProfilePayload::fromProfileData($profileData));
         }
 
@@ -253,14 +139,5 @@ class LaraDumps extends BaseLaraDumps
     public function measure(string $name, callable $callback, string $type = 'app', array $metadata = []): mixed
     {
         return app(ProfileManager::class)->measure($name, $callback, $type, $metadata);
-    }
-
-    protected function dispatchPayload(Payload $payload): void
-    {
-        $data = $payload->toArray();
-
-        $data['related_job'] = $payload->type() === 'jobs' ? null : JobContext::current();
-
-        (new Dispatcher())->handle($data);
     }
 }

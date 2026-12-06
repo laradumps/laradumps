@@ -1,16 +1,16 @@
 <?php
 
+declare(strict_types=1);
+
 namespace LaraDumps\LaraDumps\Payloads;
 
-use LaraDumps\LaraDumpsCore\Payloads\{Label, Payload, Screen};
+use LaraDumps\LaraDumpsCore\Payloads\Payload;
 
 class LogPayload extends Payload
 {
     public function __construct(
         protected array $value,
-    ) {
-        $this->setOriginalContent($this->value['original_content'] ?? '');
-    }
+    ) {}
 
     public function type(): string
     {
@@ -20,15 +20,5 @@ class LogPayload extends Payload
     public function content(): array
     {
         return $this->value;
-    }
-
-    public function toScreen(): array|Screen
-    {
-        return new Screen('logs');
-    }
-
-    public function withLabel(): array|Label
-    {
-        return [];
     }
 }

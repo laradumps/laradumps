@@ -17,10 +17,10 @@ class JobCollector
 
     public function register(): void
     {
-        Event::listen(JobQueued::class, fn ($event) => $this->handleQueued($event));
-        Event::listen(JobProcessing::class, fn ($event) => $this->handleProcessing($event));
-        Event::listen(JobProcessed::class, fn ($event) => $this->handleProcessed($event));
-        Event::listen(JobFailed::class, fn ($event) => $this->handleFailed($event));
+        Event::listen(JobQueued::class, fn (JobQueued $event) => $this->handleQueued($event));
+        Event::listen(JobProcessing::class, fn (JobProcessing $event) => $this->handleProcessing($event));
+        Event::listen(JobProcessed::class, fn (JobProcessed $event) => $this->handleProcessed($event));
+        Event::listen(JobFailed::class, fn (JobFailed $event) => $this->handleFailed($event));
     }
 
     private function handleQueued(JobQueued $event): void
@@ -66,7 +66,7 @@ class JobCollector
 
         $span = $this->manager->tracer()?->beginSpan('job', "job(processing: {$jobName})", $metadata);
 
-        if ($span !== null) {
+        if ($span instanceof ProfileSpan) {
             $this->processingJobs[$jobId] = ['span' => $span, 'metadata' => $metadata];
         }
     }
@@ -107,7 +107,7 @@ class JobCollector
     private function getJobName(JobQueued $event): string
     {
         if (is_object($event->job)) {
-            return class_basename(get_class($event->job));
+            return class_basename($event->job::class);
         }
 
         return 'Unknown';
@@ -115,12 +115,16 @@ class JobCollector
 
     private function getJobNameFromJob(mixed $job): string
     {
-        if (method_exists($job, 'displayName')) {
-            return class_basename($job->displayName());
+        if (is_object($job) && method_exists($job, 'displayName')) {
+            $name = $job->displayName();
+
+            return class_basename(is_string($name) ? $name : 'Unknown');
         }
 
-        if (method_exists($job, 'resolveName')) {
-            return class_basename($job->resolveName());
+        if (is_object($job) && method_exists($job, 'resolveName')) {
+            $name = $job->resolveName();
+
+            return class_basename(is_string($name) ? $name : 'Unknown');
         }
 
         return 'Unknown';

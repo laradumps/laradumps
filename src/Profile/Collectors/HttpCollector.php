@@ -18,11 +18,11 @@ class HttpCollector
 
     public function register(): void
     {
-        Event::listen(RequestSending::class, function (RequestSending $event) {
+        Event::listen(RequestSending::class, function (RequestSending $event): void {
             $this->handleRequestSending($event);
         });
 
-        Event::listen(ResponseReceived::class, function (ResponseReceived $event) {
+        Event::listen(ResponseReceived::class, function (ResponseReceived $event): void {
             $this->handleResponseReceived($event);
         });
     }
@@ -38,7 +38,7 @@ class HttpCollector
         }
 
         $request = $event->request;
-        $url = (string) $request->url();
+        $url = $request->url();
         $method = $request->method();
 
         $parsedUrl = parse_url($url);
@@ -56,7 +56,7 @@ class HttpCollector
 
         $span = $this->manager->tracer()?->beginSpan('http', $name, $metadata);
 
-        if ($span !== null) {
+        if ($span instanceof ProfileSpan) {
             $this->pendingRequests[$requestKey] = ['span' => $span, 'metadata' => $metadata];
         }
     }

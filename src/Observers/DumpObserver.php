@@ -32,28 +32,26 @@ class MultiDumpHandler
 
 class DumpObserver
 {
-    protected array $dumps = [];
-
     protected static bool $registeredHandler = false;
 
     public function register(): void
     {
         $multiDumpHandler = new MultiDumpHandler();
 
-        app()->singleton(MultiDumpHandler::class, fn () => $multiDumpHandler);
+        app()->singleton(MultiDumpHandler::class, fn (): MultiDumpHandler => $multiDumpHandler);
 
         if (! static::$registeredHandler) {
             static::$registeredHandler = true;
 
             $multiDumpHandler->resetHandlers();
 
-            $originalHandler = VarDumper::setHandler(fn ($args) => $multiDumpHandler->dump($args));
+            $originalHandler = VarDumper::setHandler(fn (mixed $args) => $multiDumpHandler->dump($args));
 
-            if ($originalHandler && $this->displayOriginalDump()) {
+            if (is_callable($originalHandler) && $this->displayOriginalDump()) {
                 $multiDumpHandler->addHandler($originalHandler);
             }
 
-            $multiDumpHandler->addHandler(function ($args) {
+            $multiDumpHandler->addHandler(function (mixed $args): void {
                 if ($this->isEnabled()) {
                     app(LaraDumps::class)->write($args);
                 }
@@ -63,7 +61,7 @@ class DumpObserver
 
     public function isEnabled(): bool
     {
-        return (bool) Config::get('observers.dump', false);
+        return Config::observer('dump');
     }
 
     public function displayOriginalDump(): bool
@@ -72,6 +70,6 @@ class DumpObserver
             return true;
         }
 
-        return (bool) Config::get('observers.original_dump', true);
+        return (bool) Config::get('app.observers.original_dump', true);
     }
 }
