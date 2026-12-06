@@ -11,9 +11,9 @@ use ReflectionClass;
 
 final class QuerySourceResolver
 {
-    private const TRACE_FRAMES = 5;
+    private const int TRACE_FRAMES = 5;
 
-    private const SKIPPED_PATHS = [
+    private const array SKIPPED_PATHS = [
         '/vendor/laravel/framework/src/Illuminate/Database/',
         '/vendor/laravel/framework/src/Illuminate/Events/',
         '/vendor/laravel/framework/src/Illuminate/Support/',
@@ -23,9 +23,9 @@ final class QuerySourceResolver
         '/vendor/laradumps/',
     ];
 
-    private const DEBUGBAR_PATH = '/vendor/barryvdh/laravel-debugbar/src/';
+    private const string DEBUGBAR_PATH = '/vendor/barryvdh/laravel-debugbar/src/';
 
-    private const PIPELINE_CLASSES = [Pipeline::class, RoutingPipeline::class];
+    private const array PIPELINE_CLASSES = [Pipeline::class, RoutingPipeline::class];
 
     /** @var null|list<string> */
     private static ?array $skippedPaths = null;

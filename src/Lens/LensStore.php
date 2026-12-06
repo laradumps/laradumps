@@ -7,21 +7,21 @@ use Random\RandomException;
 
 final class LensStore
 {
-    public const MAX_PAYLOAD_BYTES = 262144; // 256 KB
+    public const int MAX_PAYLOAD_BYTES = 262144; // 256 KB
 
-    public const MAX_PAGE_BYTES = 2097152;
+    public const int MAX_PAGE_BYTES = 2097152;
 
-    public const MAX_RECORDS_PER_PAGE = 100;
+    public const int MAX_RECORDS_PER_PAGE = 100;
 
-    public const TTL_SECONDS = 600;
+    public const int TTL_SECONDS = 600;
 
-    public const REDIRECT_CARRY_MAX = 5;
+    public const int REDIRECT_CARRY_MAX = 5;
 
-    public const MAX_JOB_LINES = 300;
+    public const int MAX_JOB_LINES = 300;
 
-    public const REDIRECT_CARRY_SECONDS = 10;
+    public const int REDIRECT_CARRY_SECONDS = 10;
 
-    public const MAX_BACKEND_RECORDS = 100;
+    public const int MAX_BACKEND_RECORDS = 100;
 
     private static ?string $storageDir = null;
 

@@ -19,7 +19,7 @@ class QueryObserver extends BaseObserver
 {
     protected bool $lensOnly = false;
 
-    private const BACKTRACE_LIMIT = 50;
+    private const int BACKTRACE_LIMIT = 50;
 
     private ?QueryRequestContext $requestContext = null;
 

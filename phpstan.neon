@@ -1,18 +1,14 @@
 includes:
     - ./vendor/larastan/larastan/extension.neon
+    - ./vendor/tomasvotruba/cognitive-complexity/config/extension.neon
+    - ./vendor/phpstan/phpstan-strict-rules/rules.neon
+    - ./vendor/shipmonk/dead-code-detector/rules.neon
+
 parameters:
     paths:
         - src
     level: 9
     ignoreErrors:
         - identifier: missingType.iterableValue
-        - identifier: instanceof.alwaysTrue
-        - identifier: argument.type
-        - identifier: method.nonObject
-        - identifier: binaryOp.invalid
-    excludePaths:
-         analyseAndScan:
-            - './src/Observers/BrainObserver.php'
-            - './src/Livewire/Attributes/Ds.php'
-            - './src/Observers/LivewireObserver.php'
-
+    bootstrapFiles:
+        - ./phpstan/stubs/pennant.php

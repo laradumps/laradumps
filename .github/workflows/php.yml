@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        php: [ 8.5, 8.4, 8.3, 8.2 ]
+        php: [ 8.6, 8.5, 8.4, 8.3 ]
         laravel: [ 13.*, 12.* ]
         dependency-version: [ prefer-stable ]
         include:
@@ -22,9 +22,6 @@ jobs:
             testbench: 11.*
           - laravel: 12.*
             testbench: 10.*
-        exclude:
-          - laravel: 13.*
-          - php: 8.2
 
     name: "PHP: ${{ matrix.php }} / Laravel: ${{ matrix.laravel }}"
     steps:
@@ -51,7 +48,7 @@ jobs:
           composer install
 
       - name: Pint 👨‍🏭
-        if: matrix.php == '8.3'
+        if: matrix.php == '8.4' && matrix.laravel == '12.*'
         run: composer test:pint
         env:
           PHP_CS_FIXER_IGNORE_ENV: 1
@@ -59,6 +56,14 @@ jobs:
       - name: Larastan ⚗️
         if: matrix.php == '8.4' && matrix.laravel == '12.*'
         run: composer test:types
+
+      - name: Rector ⚙️
+        if: matrix.php == '8.4' && matrix.laravel == '12.*'
+        run: composer test:rector
+
+      - name: Type Coverage 🎯
+        if: matrix.php == '8.4' && matrix.laravel == '12.*'
+        run: composer test:type-coverage
 
       - name: Pest Tests 👨🏻‍🔬
         run: composer test:tests

@@ -8,23 +8,23 @@ use LaraDumps\LaraDumpsCore\Actions\Config;
 
 final class Lens
 {
-    public const PAUSE_COOKIE = 'laradumps_lens_off';
+    public const string PAUSE_COOKIE = 'laradumps_lens_off';
 
-    public const MUTE_COOKIE = 'laradumps_lens_mute';
+    public const string MUTE_COOKIE = 'laradumps_lens_mute';
 
-    public const FLAGS_COOKIE = 'laradumps_lens_flags';
+    public const string FLAGS_COOKIE = 'laradumps_lens_flags';
 
-    public const BROWSER_COOKIE = 'laradumps_lens_browser';
+    public const string BROWSER_COOKIE = 'laradumps_lens_browser';
 
-    public const TABS = ['dumps', 'queries', 'livewire', 'logs', 'jobs', 'mail', 'brain', 'http', 'cache', 'artisan', 'auth'];
+    public const array TABS = ['dumps', 'queries', 'livewire', 'logs', 'jobs', 'mail', 'brain', 'http', 'cache', 'artisan', 'auth'];
 
-    public const MAX_PAYLOADS = 50;
+    public const int MAX_PAYLOADS = 50;
 
-    public const MAX_TOTAL_PAYLOADS = 300;
+    public const int MAX_TOTAL_PAYLOADS = 300;
 
-    public const MAX_PAYLOADS_CAP = 1000;
+    public const int MAX_PAYLOADS_CAP = 1000;
 
-    public const MAX_TOTAL_PAYLOADS_CAP = 5000;
+    public const int MAX_TOTAL_PAYLOADS_CAP = 5000;
 
     private static ?string $requestId = null;
 
