@@ -1,0 +1,117 @@
+<?php
+
+namespace LaraDumps\LaraDumps\Lens;
+
+use PHPUnit\Event\Code\{Test, TestMethod, Throwable as TestThrowable};
+use PHPUnit\Event\Test\{Errored, ErroredSubscriber, Failed, FailedSubscriber, Finished, FinishedSubscriber, Prepared, PreparedSubscriber};
+use PHPUnit\Runner\Extension\{Extension, Facade, ParameterCollection};
+use PHPUnit\TextUI\Configuration\Configuration;
+
+final class LensTests implements Extension
+{
+    /** @var null|array{record: string, name: string, file: string, status: int, error: string} */
+    private static ?array $capture = null;
+
+    private static ?string $directory = null;
+
+    public function bootstrap(Configuration $configuration, Facade $facade, ParameterCollection $parameters): void
+    {
+        Lens::recordTests();
+
+        $facade->registerSubscribers(
+            new class() implements PreparedSubscriber
+            {
+                public function notify(Prepared $event): void
+                {
+                    LensTests::start($event->test());
+                }
+            },
+            new class() implements FailedSubscriber
+            {
+                public function notify(Failed $event): void
+                {
+                    LensTests::outcome(500, $event->throwable());
+                }
+            },
+            new class() implements ErroredSubscriber
+            {
+                public function notify(Errored $event): void
+                {
+                    LensTests::outcome(500, $event->throwable());
+                }
+            },
+            new class() implements FinishedSubscriber
+            {
+                public function notify(Finished $event): void
+                {
+                    LensTests::finish();
+                }
+            },
+        );
+    }
+
+    public static function start(Test $test): void
+    {
+        if (Lens::recording()) {
+            return;
+        }
+
+        self::$directory = LensStore::directory();
+        $record = bin2hex(random_bytes(8));
+        Lens::begin($record);
+        self::$capture = ['record' => $record, 'name' => self::nameOf($test), 'file' => $test->file(), 'status' => 0, 'error' => ''];
+    }
+
+    public static function outcome(int $status, ?TestThrowable $throwable = null): void
+    {
+        if (self::$capture === null) {
+            return;
+        }
+
+        self::$capture['status'] = $status;
+        self::$capture['error'] = $throwable?->message() ?? '';
+    }
+
+    public static function finish(): void
+    {
+        $capture = self::$capture;
+        self::$capture = null;
+
+        if ($capture === null) {
+            return;
+        }
+
+        $pending = Lens::end();
+
+        if ($pending === null || $capture['status'] !== 500) {
+            return;
+        }
+
+        LensStore::appendBackend([
+            'id' => $capture['record'],
+            'kind' => 'test',
+            'method' => 'TEST',
+            'path' => $capture['name'],
+            'route' => $capture['file'],
+            'status' => 500,
+            'duration_ms' => round((hrtime(true) - $pending['start_hrtime']) / 1e6, 2),
+            'started_at' => $pending['started_at'],
+            'exception' => $capture['error'],
+            'payloads' => $pending['payloads'],
+            'dropped' => $pending['dropped'],
+            'summary' => $pending['summary'],
+        ], self::$directory);
+    }
+
+    private static function nameOf(Test $test): string
+    {
+        if (! $test instanceof TestMethod) {
+            return $test->name();
+        }
+
+        $tail = strrchr('\\'.$test->className(), '\\');
+        $class = substr(is_string($tail) && $tail !== '' ? $tail : $test->className(), 1);
+
+        return $class.' › '.$test->testDox()->prettifiedMethodName();
+    }
+}
