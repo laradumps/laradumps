@@ -1,0 +1,121 @@
+<?php
+
+declare(strict_types=1);
+
+namespace LaraDumps\LaraDumps\Lens;
+
+final class LensScreens
+{
+    /** @var array<string, LensScreen> */
+    private static array $screens = [];
+
+    /** @var array<string, LensScreenAdapter|\Closure(LensScreen): void|class-string<LensScreenAdapter>> */
+    private static array $adapters = [];
+
+    private static bool $flushed = false;
+
+    private static bool $viewsVendor = false;
+
+    public static function resetRequest(): void
+    {
+        self::$screens = [];
+        self::$flushed = false;
+        self::$viewsVendor = false;
+    }
+
+    public static function setViewsVendor(bool $on): void
+    {
+        self::$viewsVendor = $on;
+    }
+
+    public static function viewsVendor(): bool
+    {
+        return self::$viewsVendor;
+    }
+
+    public static function screen(string $id, ?string $label = null, ?string $icon = null): LensScreen
+    {
+        $clean = preg_replace('/[^a-zA-Z0-9_-]/', '', $id);
+        $key = is_string($clean) && $clean !== '' ? $clean : 'custom';
+
+        if (! isset(self::$screens[$key])) {
+            return self::$screens[$key] = new LensScreen($key, $label ?? '', $icon);
+        }
+
+        $screen = self::$screens[$key];
+        if ($label !== null && $label !== '') {
+            $screen->label($label);
+        }
+        if ($icon !== null) {
+            $screen->icon($icon);
+        }
+
+        return $screen;
+    }
+
+    /** @param LensScreenAdapter|\Closure(LensScreen): void|class-string<LensScreenAdapter> $adapter */
+    public static function extend(string $id, LensScreenAdapter|\Closure|string $adapter): void
+    {
+        $clean = preg_replace('/[^a-zA-Z0-9_-]/', '', $id);
+        $key = is_string($clean) && $clean !== '' ? $clean : 'custom';
+        self::$adapters[$key] = $adapter;
+    }
+
+    public static function resetAdapters(): void
+    {
+        self::$adapters = [];
+    }
+
+    /**
+     * @param  list<string>  $muted
+     * @return list<array<string, mixed>>
+     */
+    public static function flush(string $requestId, array $muted): array
+    {
+        if (self::$flushed) {
+            return [];
+        }
+
+        self::$flushed = true;
+        foreach (self::$adapters as $id => $adapter) {
+            if (! in_array('screen:'.$id, $muted, true)) {
+                self::runAdapter($id, $adapter);
+            }
+        }
+
+        $at = (int) round(microtime(true) * 1000);
+        $payloads = [];
+        foreach (self::$screens as $id => $screen) {
+            if (! $screen->isEmpty() && ! in_array('screen:'.$id, $muted, true)) {
+                $payloads[] = [
+                    'id' => 'screen-'.$requestId.'-'.$id,
+                    'type' => 'lens_screen',
+                    'at' => $at,
+                    'trace' => $requestId,
+                    'body' => $screen->toArray(),
+                ];
+            }
+        }
+
+        return $payloads;
+    }
+
+    /** @param LensScreenAdapter|\Closure(LensScreen): void|class-string<LensScreenAdapter> $adapter */
+    private static function runAdapter(string $id, LensScreenAdapter|\Closure|string $adapter): void
+    {
+        try {
+            $screen = self::screen($id);
+            if (is_string($adapter)) {
+                $instance = app($adapter);
+                if ($instance instanceof LensScreenAdapter) {
+                    $instance->build($screen);
+                }
+
+                return;
+            }
+
+            $adapter instanceof LensScreenAdapter ? $adapter->build($screen) : $adapter($screen);
+        } catch (\Throwable) {
+        }
+    }
+}
