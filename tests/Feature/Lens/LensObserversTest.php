@@ -75,7 +75,10 @@ it('records where a logged exception was thrown and its 5 latest frames', functi
     $line = __LINE__ + 1;
     Log::error('boom', ['exception' => new RuntimeException('boom')]);
 
-    $log = collect(Lens::end()['payloads'])->firstWhere('type', 'log_application');
+    $log = collect(Lens::end()['payloads'])->firstWhere(
+        fn (array $payload): bool => ($payload['type'] ?? null) === 'log_application'
+            && ($payload['body']['message'] ?? null) === 'boom',
+    );
 
     expect($log['body']['exception']['class'])->toBe(RuntimeException::class)
         ->and($log['body']['exception']['line'])->toBe($line)
