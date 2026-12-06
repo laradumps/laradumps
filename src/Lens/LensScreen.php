@@ -2,8 +2,6 @@
 
 namespace LaraDumps\LaraDumps\Lens;
 
-use LaraDumps\LaraDumpsCore\Actions\WireEncoder;
-
 final class LensScreen
 {
     /** @var list<array<string, mixed>> */
@@ -207,7 +205,7 @@ final class LensScreen
         $this->blocks[] = [
             'kind' => 'tree',
             'title' => $title,
-            'value' => WireEncoder::encode($value)[0],
+            'value' => LensScreenFormatter::tree($value),
         ];
 
         return $this;

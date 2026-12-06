@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace LaraDumps\LaraDumps\Lens;
 
-use LaraDumps\LaraDumpsCore\Actions\WireEncoder;
+use LaraDumps\LaraDumpsCore\Actions\{Redact, WireEncoder};
 
 final class LensScreenFormatter
 {
@@ -65,6 +65,11 @@ final class LensScreenFormatter
             return $value;
         }
 
-        return WireEncoder::encode($value)[0];
+        return self::tree($value);
+    }
+
+    public static function tree(mixed $value): mixed
+    {
+        return Redact::apply(WireEncoder::encode($value)[0])['value'];
     }
 }

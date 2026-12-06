@@ -29,6 +29,12 @@ class EventObserver extends BaseObserver
         'composing ',
     ];
 
+    private const array DETAIL_IN_OWN_TAB = [
+        'Illuminate\\Http\\Client\\Events\\',
+        'Illuminate\\Mail\\Events\\',
+        'Illuminate\\Notifications\\Events\\',
+    ];
+
     private ?string $enabledForRequest = null;
 
     private bool $enabledCache = false;
@@ -53,7 +59,7 @@ class EventObserver extends BaseObserver
         $this->recorded++;
         $ms = $this->startedHr !== null ? round((hrtime(true) - $this->startedHr) / 1e6, 2) : null;
         $listeners = count(Event::getListeners($eventName));
-        $detail = array_is_list($payload) && count($payload) === 1 ? $payload[0] : ($payload === [] ? null : $payload);
+        $detail = $this->detailOf($eventName, $payload);
 
         Lens::screen('events', 'Events', 'bolt')
             ->row(
@@ -63,6 +69,18 @@ class EventObserver extends BaseObserver
                 duration: $ms,
                 columns: ['Event', 'Listeners'],
             );
+    }
+
+    /** @param array<mixed> $payload */
+    private function detailOf(string $eventName, array $payload): mixed
+    {
+        foreach (self::DETAIL_IN_OWN_TAB as $prefix) {
+            if (str_starts_with($eventName, $prefix)) {
+                return null;
+            }
+        }
+
+        return array_is_list($payload) && count($payload) === 1 ? $payload[0] : ($payload === [] ? null : $payload);
     }
 
     private function shouldRecord(string $eventName): bool

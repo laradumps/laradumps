@@ -205,12 +205,14 @@ it('splits Bootstrap and Global middleware at booted and skips LARAVEL_START und
     try {
         Lens::begin('req_boot_split', $startedAt, $beginHr);
         Lens::mark('routed');
-        $timeline = Lens::end()['timeline'];
+        $record = Lens::end();
+        $timeline = $record['timeline'];
         $labels = array_column($timeline, 'label');
 
         expect(array_slice($labels, 0, 3))->toBe(['Bootstrap', 'Global middleware', 'Routing']);
         expect($timeline[0]['ms'])->toBeGreaterThanOrEqual(31.0)->toBeLessThan(33.0);
         expect($timeline[1]['ms'])->toBeGreaterThanOrEqual(7.9)->toBeLessThan(8.1);
+        expect($record['duration_ms'])->toEqualWithDelta(array_sum(array_column($timeline, 'ms')), 0.05);
 
         expect(Lens::serverMsSince($startedAt, $beginHr, $beginHr + 10_000_000))->toBe(50.0);
 

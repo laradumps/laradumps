@@ -62,10 +62,15 @@ class LensMiddleware
         if (LensRecordBuilder::isAsset($request, $response)) {
             return 'asset';
         }
+        if ($request->isXmlHttpRequest()) {
+            return 'ajax';
+        }
 
-        return $request->headers->get('Sec-Fetch-Dest') === 'empty' && ! $request->isXmlHttpRequest()
-            ? 'fetch'
-            : 'ajax';
+        if ($request->headers->get('Sec-Fetch-Dest') === 'empty') {
+            return 'fetch';
+        }
+
+        return $request->headers->has('Sec-Fetch-Dest') || str_starts_with((string) $request->userAgent(), 'Mozilla/') ? 'ajax' : 'api';
     }
 
     private function beginCapture(Request $request, string $requestId, float $startedAt, int $lensStart): void

@@ -86,7 +86,8 @@ class QueryObserver extends BaseObserver
                 return;
             }
 
-            $source = $this->resolveSource(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, self::BACKTRACE_LIMIT));
+            $backtrace = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, self::BACKTRACE_LIMIT);
+            $source = $this->resolveSource($backtrace);
             if ($source === null) {
                 return;
             }
@@ -102,6 +103,7 @@ class QueryObserver extends BaseObserver
                 'time' => $query->time,
                 'connectionName' => $connectionName,
                 'readWriteType' => get_object_vars($query)['readWriteType'] ?? null,
+                'eloquent' => QueryOrigin::eloquent($backtrace),
             ];
 
             if (! $this->isEnabled('queries') && Capture::onlySink('lens')) {

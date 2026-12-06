@@ -14,7 +14,12 @@ use LaraDumps\LaraDumpsCore\Payloads\Payload;
 
 class MailObserver extends BaseObserver
 {
+    private const int MAX_SEEN = 100;
+
     protected bool $lensOnly = false;
+
+    /** @var array<string, true> */
+    private array $seenMessageIds = [];
 
     public function register(): void
     {
@@ -27,6 +32,8 @@ class MailObserver extends BaseObserver
         if (! $this->shouldObserve('mail') || (! $this->isEnabled('mail') && (Lens::full('mail') || ! Lens::recordsTab('mail')))) {
             return;
         }
+
+        $this->remember($event->sent->getMessageId());
 
         $payload = new MailPayload(
             $event->sent,
@@ -50,6 +57,10 @@ class MailObserver extends BaseObserver
         /** @var SentMessage $sentMessage */
         $sentMessage = $event->response;
 
+        if (isset($this->seenMessageIds[$sentMessage->getMessageId()])) {
+            return;
+        }
+
         $details = WireEncoder::encode([
             'notifiable' => $event->notifiable,
             'notification' => $event->notification,
@@ -64,6 +75,15 @@ class MailObserver extends BaseObserver
         );
 
         $this->capture('mail', $payload, fn (): Payload => (new LaraDumps())->send($payload, queue: true));
+    }
+
+    private function remember(string $messageId): void
+    {
+        if (count($this->seenMessageIds) >= self::MAX_SEEN) {
+            array_shift($this->seenMessageIds);
+        }
+
+        $this->seenMessageIds[$messageId] = true;
     }
 
     private function isValidSentMessage(mixed $response): bool

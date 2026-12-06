@@ -4,7 +4,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Notifications\Notification;
-use Illuminate\Support\Facades\{Event, View};
+use Illuminate\Support\Facades\{Event, Http, View};
 use LaraDumps\LaraDumps\Lens\{Lens, LensScreen, LensScreenAdapter};
 use LaraDumps\LaraDumps\Observers\{EventObserver, HydrationObserver, NotificationObserver, RouteInspectorObserver, ViewObserver};
 use LaraDumps\LaraDumpsCore\Actions\Config;
@@ -97,6 +97,26 @@ it('records non-framework events into the events screen', function () {
         ->and($record['payloads'][0]['body']['id'])->toBe('events')
         ->and($record['payloads'][0]['body']['blocks'][0]['rows'])->toHaveCount(1)
         ->and($record['payloads'][0]['body']['blocks'][0]['rows'][0]['cells'][0])->toBe('order.placed');
+});
+
+it('keeps secrets of app and HTTP client events out of the events screen', function () {
+    Config::set('lens.observers.events', true);
+    app(EventObserver::class);
+    Http::fake(['shop.example.com/*' => Http::response(['ok' => true, 'token' => 'response-token-value'], 201)]);
+
+    Lens::begin('req_events_secrets');
+    Event::dispatch('customer.registered', [['email' => 'ada@example.com', 'password' => 'app-password-value']]);
+    Http::withToken('bearer-token-value')
+        ->withHeaders(['X-Api-Key' => 'api-key-value'])
+        ->post('https://shop.example.com/charge', ['password' => 'password-value', 'amount' => 10]);
+    $json = json_encode(Lens::end()['payloads']);
+
+    expect($json)->toContain('customer.registered')->toContain('RequestSending')->toContain('ada@example.com')->toContain('[redacted]')
+        ->not->toContain('app-password-value')
+        ->not->toContain('bearer-token-value')
+        ->not->toContain('api-key-value')
+        ->not->toContain('password-value')
+        ->not->toContain('response-token-value');
 });
 
 it('records rendered blade views into the views screen', function () {

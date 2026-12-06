@@ -285,3 +285,17 @@ it('lists backend records next to page requests', function () {
 
     $this->artisan('lens:requests')->expectsOutputToContain('app:sync')->assertSuccessful();
 });
+
+it('marks duplicate and slow shapes in lens:queries', function () {
+    LensStore::appendBackend(lensRoutedRecord('rec_flags', [
+        lensQuery('q1', 'select * from orders where id = 1', 'select * from orders where id = ?', 1.0),
+        lensQuery('q2', 'select * from orders where id = 1', 'select * from orders where id = ?', 1.0),
+        lensQuery('q3', 'select sleep(0.15)', 'select sleep(?)', 150.0, line: 40),
+    ], extra: ['summary' => ['queries' => 3, 'n_plus_one' => 0, 'duplicates' => 2, 'query_ms' => 152.0]]));
+
+    $this->artisan('lens:queries', ['id' => 'rec_flags'])
+        ->expectsOutputToContain('3 queries in 2 shapes')
+        ->expectsOutputToContain('#1  ×2  2 ms  DUPLICATE')
+        ->expectsOutputToContain('#2  ×1  150 ms  SLOW')
+        ->assertSuccessful();
+});

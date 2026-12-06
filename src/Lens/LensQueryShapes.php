@@ -16,6 +16,43 @@ final class LensQueryShapes
     }
 
     /**
+     * @param  array<mixed>  $payloads
+     * @return array<string, float>
+     */
+    public static function slowest(array $payloads): array
+    {
+        $slowest = [];
+
+        foreach ($payloads as $payload) {
+            $query = is_array($payload) && ($payload['type'] ?? null) === 'queries' && is_array($payload['body'] ?? null) && is_array($payload['body']['query'] ?? null)
+                ? $payload['body']['query']
+                : null;
+            if ($query === null || ! is_string($query['pattern'] ?? null)) {
+                continue;
+            }
+
+            $shape = self::normalize($query['pattern']);
+            $slowest[$shape] = max($slowest[$shape] ?? 0.0, LensInspector::number($query['time'] ?? 0));
+        }
+
+        return $slowest;
+    }
+
+    /** @param array{sql: string, count: int, ms: float, n_plus_one: bool, file: ?string, line: ?int, payload: ?string} $shape */
+    public static function flags(array $shape, float $slowestMs, float $slowQueryMs): string
+    {
+        $flags = '';
+
+        if ($shape['n_plus_one']) {
+            $flags .= '  N+1';
+        } elseif ($shape['count'] > 1 && $shape['file'] !== null) {
+            $flags .= '  DUPLICATE';
+        }
+
+        return $slowestMs >= $slowQueryMs ? $flags.'  SLOW' : $flags;
+    }
+
+    /**
      * @param  array<int, mixed>  $payloads
      * @param  array<int, mixed>  $overflow
      * @return list<array{sql: string, count: int, ms: float, n_plus_one: bool, file: ?string, line: ?int, payload: ?string}>

@@ -3,7 +3,8 @@
 namespace LaraDumps\LaraDumps\Commands;
 
 use Illuminate\Console\Command;
-use LaraDumps\LaraDumps\Lens\{LensBaselines, LensCompare, LensInspector};
+use LaraDumps\LaraDumps\Lens\{LensBaselines, LensCompare, LensInspector, LensQueryShapes};
+use LaraDumps\LaraDumpsCore\Actions\Config;
 use Symfony\Component\Console\Attribute\AsCommand;
 
 #[AsCommand(name: 'lens:queries', description: 'Show the queries LaraDumps Lens recorded for a request, grouped by SQL shape')]
@@ -39,7 +40,7 @@ class LensQueriesCommand extends Command
             return $this->renderPickedShape($record, $shapes, $pick);
         }
 
-        $this->renderShapesList($shapes);
+        $this->renderShapesList($shapes, LensQueryShapes::slowest(is_array($record['payloads'] ?? null) ? $record['payloads'] : []));
         $recordId = is_string($record['id'] ?? null) ? $record['id'] : $id;
         $this->line('Next: php artisan lens:queries '.$recordId.' --shape=N --explain');
 
@@ -58,17 +59,25 @@ class LensQueriesCommand extends Command
         $status = is_scalar($snapshot['status']) ? (string) $snapshot['status'] : '';
 
         $this->line(sprintf(
-            '%s %s · %s · %s ms · %d queries in %d shapes · N+1 ×%d · %s%s',
+            '%s %s · %s · %s ms · %d queries in %d %s · N+1 ×%d · %s%s',
             $method,
             $path,
             $status,
             (string) round(LensInspector::number($snapshot['duration_ms']), 1),
             (int) LensInspector::number($snapshot['queries']),
             count($shapes),
+            count($shapes) === 1 ? 'shape' : 'shapes',
             (int) LensInspector::number($snapshot['n_plus_one']),
             LensCompare::gitLabel($record['git'] ?? null),
             ($record['cold'] ?? false) === true ? ' · first run after a commit change (cold)' : ''
         ));
+    }
+
+    private function slowQueryMs(): float
+    {
+        $configured = Config::get('lens.slow_query_ms', 100);
+
+        return is_numeric($configured) && $configured > 0 ? (float) $configured : 100.0;
     }
 
     /**
@@ -87,8 +96,11 @@ class LensQueriesCommand extends Command
         return $this->detail($record, $shape);
     }
 
-    /** @param list<array{sql: string, count: int, ms: float, n_plus_one: bool, file: ?string, line: ?int, payload: ?string}> $shapes */
-    private function renderShapesList(array $shapes): void
+    /**
+     * @param  list<array{sql: string, count: int, ms: float, n_plus_one: bool, file: ?string, line: ?int, payload: ?string}>  $shapes
+     * @param  array<string, float>  $slowest
+     */
+    private function renderShapesList(array $shapes, array $slowest): void
     {
         $this->newLine();
         $full = $this->option('full') === true;
@@ -99,7 +111,7 @@ class LensQueriesCommand extends Command
                 $i + 1,
                 $shape['count'],
                 $shape['ms'],
-                $shape['n_plus_one'] ? '  N+1' : '',
+                LensQueryShapes::flags($shape, $slowest[$shape['sql']] ?? 0.0, $this->slowQueryMs()),
                 $shape['file'] === null ? '(past the cap: counted, not kept)' : LensInspector::relative($shape['file']).':'.$shape['line']
             ));
             $this->line('    '.($full ? $shape['sql'] : mb_strimwidth($shape['sql'], 0, 160, '…')));

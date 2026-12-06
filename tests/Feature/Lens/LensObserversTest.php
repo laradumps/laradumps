@@ -6,14 +6,19 @@ use Illuminate\Console\Scheduling\{CacheEventMutex, CallbackEvent};
 use Illuminate\Contracts\Cache\Factory;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Notifications\Notification;
 use Illuminate\Pipeline\Pipeline;
 use Illuminate\Queue\{CallQueuedClosure, Queue};
 use Illuminate\Queue\Events\{JobProcessed, JobProcessing};
 use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Support\Facades\{DB, Log, Mail};
+use Illuminate\Support\Facades\Notification as Notifications;
 use LaraDumps\LaraDumps\Lens\{Lens, LensJobs, LensStore};
 use LaraDumps\LaraDumps\Observers\{LogObserver, QueryObserver};
 use LaraDumps\LaraDumps\Observers\ScheduledCommandObserver;
+use LaraDumps\LaraDumps\Tests\Support\Models\Dish;
+use LaraDumps\LaraDumps\Tests\TestDatabase;
 use LaraDumps\LaraDumpsCore\Actions\Config;
 
 afterEach(function () {
@@ -49,6 +54,19 @@ it('skips queries matching ignore_sql_patterns', function () {
     expect(Lens::summary()['queries'])->toBe(1);
 });
 
+it('flags which queries Eloquent ran so the N+1 hint only suggests a relation for them', function () {
+    TestDatabase::migrate();
+
+    Lens::begin('req_lens_eloquent');
+    Dish::query()->where('id', 1)->first();
+    DB::table('dishes')->where('id', 1)->first();
+    DB::select('select 1');
+
+    $flags = array_map(fn (array $payload) => $payload['body']['query']['eloquent'], Lens::end()['payloads']);
+
+    expect($flags)->toBe([true, false, false]);
+});
+
 it('records logs and mail for Lens only, with every log level', function () {
     expect(Config::observer('logs'))->toBeFalse()
         ->and(Config::observer('mail'))->toBeFalse();
@@ -65,6 +83,29 @@ it('records logs and mail for Lens only, with every log level', function () {
 
     expect($types)->toContain('log_application')
         ->and($types)->toContain('mail');
+});
+
+it('records a mail notification once', function () {
+    (new ReflectionProperty(Lens::class, 'enabledCache'))->setValue(null, true);
+    Lens::begin('req_lens_notification_mail');
+
+    Notifications::route('mail', 'ada@example.com')->notifyNow(new class() extends Notification
+    {
+        /** @return list<string> */
+        public function via(object $notifiable): array
+        {
+            return ['mail'];
+        }
+
+        public function toMail(object $notifiable): MailMessage
+        {
+            return (new MailMessage())->subject('Order shipped')->line('On its way.');
+        }
+    });
+
+    $mails = array_filter(Lens::end()['payloads'], fn (array $payload): bool => $payload['type'] === 'mail');
+
+    expect($mails)->toHaveCount(1);
 });
 
 it('records where a logged exception was thrown and its 5 latest frames', function () {

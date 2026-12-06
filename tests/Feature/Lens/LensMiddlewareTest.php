@@ -319,7 +319,7 @@ it('adds the Livewire plugin only to Livewire pages and only with lens.observers
         ->and($off)->toContain('/_laradumps/lens/loader.js');
 });
 
-it('differentiates ajax (xhr), fetch, and asset requests in kindOf', function () {
+it('differentiates ajax (xhr), fetch, api, and asset requests in kindOf', function () {
     $middleware = new LensMiddleware();
 
     $run = function (Request $request, callable $respond) use ($middleware): void {
@@ -337,6 +337,14 @@ it('differentiates ajax (xhr), fetch, and asset requests in kindOf', function ()
         fn () => new JsonResponse(['ok' => true])
     );
     $run(
+        Request::create('http://localhost/api/users', 'GET', server: ['HTTP_USER_AGENT' => 'curl/8.7.1']),
+        fn () => new JsonResponse(['ok' => true])
+    );
+    $run(
+        Request::create('http://localhost/api/users', 'POST', server: ['HTTP_USER_AGENT' => 'Mozilla/5.0 (Macintosh)']),
+        fn () => new JsonResponse(['ok' => true])
+    );
+    $run(
         Request::create('http://localhost/build/assets/app.js', 'GET'),
         function () {
             Lens::record(['id' => 'asset_payload', 'type' => 'dump', 'body' => []]);
@@ -347,10 +355,7 @@ it('differentiates ajax (xhr), fetch, and asset requests in kindOf', function ()
 
     $records = LensStore::backend();
 
-    expect($records)->toHaveCount(3)
-        ->and($records[0]['kind'])->toBe('ajax')
-        ->and($records[1]['kind'])->toBe('fetch')
-        ->and($records[2]['kind'])->toBe('asset');
+    expect(array_column($records, 'kind'))->toBe(['ajax', 'fetch', 'api', 'ajax', 'asset']);
 });
 
 it('leaves host response status, markup, headers, and app cookies intact', function () {
