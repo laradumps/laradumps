@@ -19,6 +19,7 @@ final class LensController
         ['GET', '#^icon-(192|512)\.png$#', 'icon'],
         ['GET', '#^pages/([^/]+)$#', 'page'],
         ['GET', '#^pages/([^/]+)/records$#', 'records'],
+        ['GET', '#^pages/([^/]+)/history$#', 'history'],
         ['GET', '#^pages/([^/]+)/explain/([^/]+)/([^/]+)$#', 'explain'],
         ['GET', '#^pages/([^/]+)/flags$#', 'flags'],
         ['GET', '#^pages/([^/]+)/baselines$#', 'baselines'],
@@ -56,12 +57,13 @@ final class LensController
             'pageScript' => LensAssetResponder::script('page.js'),
             'livewire' => $this->livewire(),
             'app' => $this->app($request),
-            'tab' => $this->tab(),
+            'tab' => $this->tab($request),
             'manifest' => $this->manifest(),
             'serviceWorker' => $this->serviceWorker(),
             'icon' => $this->icon($args[0] ?? '192'),
             'page' => $this->page($request, $args[0] ?? ''),
             'records' => $this->records($request, $args[0] ?? ''),
+            'history' => $this->history($request, $args[0] ?? ''),
             'explain' => $this->explain($request, $args[0] ?? '', $args[1] ?? '', $args[2] ?? ''),
             'flags' => $this->flags($request, $args[0] ?? ''),
             'baselines' => $this->baselines($request, $args[0] ?? ''),
@@ -93,9 +95,9 @@ final class LensController
         return LensAssetResponder::app($request);
     }
 
-    public function tab(): Response
+    public function tab(Request $request): Response
     {
-        return LensAssetResponder::tab();
+        return LensAssetResponder::tabFor($request);
     }
 
     public function manifest(): Response
@@ -236,8 +238,16 @@ final class LensController
         abort_if($data === null, 404);
 
         $all = array_merge($data['requests'], LensStore::backend());
+        $found = array_values(array_filter($all, fn (array $record): bool => in_array($record['id'] ?? null, $ids, true)));
 
-        return $this->json($request, ['requests' => array_values(array_filter($all, fn (array $record): bool => in_array($record['id'] ?? null, $ids, true)))]);
+        return $this->json($request, ['requests' => [...$found, ...LensHistory::find(array_values(array_diff($ids, array_column($found, 'id'))))]]);
+    }
+
+    public function history(Request $request, string $page): Response
+    {
+        $this->authorize($request, $page);
+
+        return $this->json($request, ['requests' => LensHistory::search(LensHistory::filters($request))]);
     }
 
     public function explain(Request $request, string $page, string $record, string $payload): Response

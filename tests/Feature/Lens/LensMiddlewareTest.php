@@ -255,7 +255,8 @@ it('stores a request without a Lens page, like an API call, as a backend record'
     $records = LensStore::backend();
 
     expect($records)->toHaveCount(1)
-        ->and($records[0])->toMatchArray(['method' => 'GET', 'path' => '/api/orders', 'status' => 200]);
+        ->and($records[0])->toMatchArray(['method' => 'GET', 'path' => '/api/orders', 'status' => 200])
+        ->and($response->headers->get('X-LaraDumps-Lens'))->toBe('http://localhost/_laradumps/lens/tab#request='.$records[0]['id']);
 });
 
 it('does not store asset responses without payloads as requests', function () {

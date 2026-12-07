@@ -47,6 +47,17 @@ final class LensStore
         return self::directory().DIRECTORY_SEPARATOR.$page.'.jsonl';
     }
 
+    public static function open(string $page): bool
+    {
+        if (preg_match('/^[a-f0-9]{32}$/', $page) !== 1) {
+            return false;
+        }
+
+        self::cleanupDue();
+
+        return @touch(self::filePath($page));
+    }
+
     /**
      * @param  array<string, mixed>  $record
      */

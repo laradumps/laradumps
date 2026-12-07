@@ -213,9 +213,28 @@ it('serves the tab page that mounts the Lens app on its own', function () {
     $this->get('/_laradumps/lens/tab')
         ->assertStatus(200)
         ->assertHeader('Content-Type', 'text/html; charset=utf-8')
-        ->assertSee('<laradumps-lens data-lens-tab></laradumps-lens>', false)
+        ->assertSee('<laradumps-lens data-lens-tab data-page="', false)
         ->assertSee('<script src="app.js?v=', false)
         ->assertSee('<link rel="manifest" href="manifest.webmanifest">', false);
+});
+
+it('opens the tab on a page of its own that lists requests made without a page', function () {
+    LensStore::appendBackend(['id' => 'api_1', 'kind' => 'api', 'method' => 'GET', 'path' => '/api/orders', 'route' => null, 'status' => 200, 'duration_ms' => 1, 'started_at' => 1, 'payloads' => [], 'dropped' => 0]);
+
+    $tab = $this->get('/_laradumps/lens/tab')->assertOk();
+    preg_match('/data-page="([a-f0-9]{32})" data-token="([a-f0-9]{64})"/', $tab->getContent(), $boot);
+    $browser = collect($tab->headers->getCookies())->first(fn ($cookie) => $cookie->getName() === Lens::BROWSER_COOKIE);
+
+    expect($boot)->toHaveCount(3)->and($browser?->getValue())->toBe(LENS_BROWSER);
+
+    $this->get("/_laradumps/lens/pages/{$boot[1]}?token={$boot[2]}&backend=")
+        ->assertOk()
+        ->assertJsonPath('requests', [])
+        ->assertJsonPath('backend.0.id', 'api_1');
+
+    $this->withUnencryptedCookie(Lens::BROWSER_COOKIE, str_repeat('b', 32))
+        ->get("/_laradumps/lens/pages/{$boot[1]}?token={$boot[2]}")
+        ->assertNotFound();
 });
 
 it('serves what the browser needs to install the tab as an app', function () {

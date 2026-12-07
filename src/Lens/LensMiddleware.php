@@ -108,6 +108,10 @@ class LensMiddleware
                 $this->injectAndSetCookies($request, $response, $requestId, $page, $browser, $paused);
             } else {
                 $this->recordNonHtmlResponse($request, $response, $page, $browser, $paused);
+
+                if (! $paused && $page === null && $browser === null && $response instanceof SymfonyResponse) {
+                    $response->headers->set('X-LaraDumps-Lens', url('/_laradumps/lens/tab').'#request='.$requestId);
+                }
             }
 
             Lens::addOverhead(hrtime(true) - $lensPost);
@@ -182,6 +186,7 @@ class LensMiddleware
             }
 
             $record = LensRecordBuilder::build($request, $response, $pending);
+            LensHistory::append($record);
             $tab = $pending['tab'];
             $browser = $tab['browser'] ?? null;
 
