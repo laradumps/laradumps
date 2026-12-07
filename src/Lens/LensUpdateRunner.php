@@ -36,8 +36,9 @@ final class LensUpdateRunner
         @file_put_contents(LensUpdates::path('update.json'), (string) json_encode(['started_at' => time()]), LOCK_EX);
 
         $script = sprintf(
-            'cd %s && %s update %s -W --no-interaction --no-ansi > %s 2>&1; echo $? > %s',
+            'cd %s && %s%s update %s -W --no-interaction --no-ansi > %s 2>&1; echo $? > %s',
             escapeshellarg(base_path()),
+            self::home(),
             (string) self::composer(),
             implode(' ', array_map('escapeshellarg', LensUpdates::PACKAGES)),
             escapeshellarg(LensUpdates::path('update.log')),
@@ -97,6 +98,19 @@ final class LensUpdateRunner
         $phar = base_path('composer.phar');
 
         return is_file($phar) ? escapeshellarg(PHP_BINARY).' '.escapeshellarg($phar) : null;
+    }
+
+    private static function home(): string
+    {
+        if (getenv('HOME') !== false || getenv('COMPOSER_HOME') !== false) {
+            return '';
+        }
+
+        $home = function_exists('posix_getpwuid') ? (posix_getpwuid(posix_geteuid())['dir'] ?? null) : null;
+
+        return is_string($home) && is_dir($home)
+            ? 'HOME='.escapeshellarg($home).' '
+            : 'COMPOSER_HOME='.escapeshellarg(LensUpdates::path('composer')).' ';
     }
 
     private static function tail(string $file): string

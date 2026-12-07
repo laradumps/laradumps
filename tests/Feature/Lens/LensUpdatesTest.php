@@ -100,6 +100,24 @@ it('runs composer in the background once and reports how it ended', function () 
         ->and($done)->toBe(['state' => 'done', 'log' => 'Updating laradumps/laradumps']);
 })->skip(fn () => (new ExecutableFinder())->find('composer') === null && ! is_file(base_path('composer.phar')), 'composer not on PATH');
 
+it('gives composer a home when the web server runs without HOME', function () {
+    app()->detectEnvironment(fn () => 'local');
+    $scripts = [];
+    LensUpdateRunner::runUsing(function (string $script) use (&$scripts) {
+        $scripts[] = $script;
+    });
+    $home = getenv('HOME');
+    putenv('HOME');
+
+    try {
+        LensUpdateRunner::run();
+    } finally {
+        putenv('HOME='.$home);
+    }
+
+    expect($scripts[0])->toMatch('/&& (HOME|COMPOSER_HOME)=\'[^\']+\' /');
+})->skip(fn () => getenv('COMPOSER_HOME') !== false || ((new ExecutableFinder())->find('composer') === null && ! is_file(base_path('composer.phar'))), 'composer not on PATH or COMPOSER_HOME set');
+
 it('refuses to run composer outside the local environment', function () {
     app()->detectEnvironment(fn () => 'production');
     LensUpdateRunner::runUsing(fn () => throw new RuntimeException('must not run'));
