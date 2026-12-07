@@ -194,8 +194,9 @@ it('records an XHR on the page its tab sends, with the summary for the pill', fu
         ->and($paused->headers->has('X-LaraDumps-Summary'))->toBeFalse();
 });
 
-it('leaves Debugbar and Boost endpoints alone, so they never tag a response the drawer refetches on', function (string $path) {
+it('leaves Debugbar, Boost, Horizon and Telescope endpoints alone, so they never tag a response the drawer refetches on', function (string $path) {
     LaravelConfig::set('debugbar.route_prefix', '_debugbar');
+    LaravelConfig::set('horizon.path', 'admin/horizon');
     $recording = null;
 
     $response = (new LensMiddleware())->handle(Request::create('http://localhost/'.$path, 'GET'), function () use (&$recording) {
@@ -206,7 +207,7 @@ it('leaves Debugbar and Boost endpoints alone, so they never tag a response the 
 
     expect($recording)->toBeFalse()
         ->and($response->headers->has('X-LaraDumps-Request'))->toBeFalse();
-})->with(['_debugbar/open', '_boost/browser-logs']);
+})->with(['_debugbar/open', '_boost/browser-logs', 'admin/horizon', 'admin/horizon/api/jobs/pending', 'telescope/requests']);
 
 it('adds the Lens routes to Debugbar except list once', function () {
     LaravelConfig::set('debugbar.except', ['telescope*']);

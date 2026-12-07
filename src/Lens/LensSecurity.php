@@ -86,18 +86,22 @@ final class LensSecurity
 
     public static function ignoredPath(string $path): bool
     {
-        $debugbarPrefix = config('debugbar.route_prefix');
-        $debugbarPrefix = is_string($debugbarPrefix) && trim($debugbarPrefix, '/') !== ''
-            ? trim($debugbarPrefix, '/')
-            : '_debugbar';
+        $prefixes = ['_laradumps', '_boost', self::configuredPrefix('debugbar.route_prefix', '_debugbar'), self::configuredPrefix('horizon.path', 'horizon'), self::configuredPrefix('telescope.path', 'telescope')];
 
-        foreach (['_laradumps', '_boost', $debugbarPrefix] as $prefix) {
+        foreach ($prefixes as $prefix) {
             if ($path === $prefix || str_starts_with($path, $prefix.'/')) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    private static function configuredPrefix(string $key, string $default): string
+    {
+        $value = config($key);
+
+        return is_string($value) && trim($value, '/') !== '' ? trim($value, '/') : $default;
     }
 
     public static function allowedRequest(object $request): bool
