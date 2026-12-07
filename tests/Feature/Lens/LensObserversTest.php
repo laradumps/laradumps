@@ -5,6 +5,7 @@ use Illuminate\Cache\Events\CacheHit;
 use Illuminate\Console\Scheduling\{CacheEventMutex, CallbackEvent};
 use Illuminate\Contracts\Cache\Factory;
 use Illuminate\Database\QueryException;
+use Illuminate\Events\CallQueuedListener;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
@@ -15,7 +16,7 @@ use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Support\Facades\{DB, Log, Mail};
 use Illuminate\Support\Facades\Notification as Notifications;
 use LaraDumps\LaraDumps\Lens\{Lens, LensJobs, LensStore};
-use LaraDumps\LaraDumps\Observers\{LogObserver, QueryObserver};
+use LaraDumps\LaraDumps\Observers\{JobsObserver, LogObserver, QueryObserver};
 use LaraDumps\LaraDumps\Observers\ScheduledCommandObserver;
 use LaraDumps\LaraDumps\Tests\Support\Models\Dish;
 use LaraDumps\LaraDumps\Tests\TestDatabase;
@@ -243,6 +244,35 @@ it('tags a job queued while Lens records and keeps what the worker ran for it', 
         ->and(Lens::recording())->toBeFalse()
         ->and(LensStore::jobRecords('00000000000000000000000000000000'))->toBe([]);
 
+    array_map('unlink', glob($dir.'/*') ?: []);
+    @rmdir($dir);
+});
+
+it('keeps a job\'s own status out of the record the worker opens for it', function () {
+    $dir = sys_get_temp_dir().'/laradumps_lens_jobs_'.bin2hex(random_bytes(6));
+    LensStore::setStorageDir($dir);
+    app()->detectEnvironment(fn () => 'local');
+    config(['app.debug' => true]);
+    putenv('LARADUMPS_LENS=true');
+    LensJobs::register();
+    app(JobsObserver::class)->enable();
+
+    $queue = app('queue')->connection('sync');
+    Lens::begin('0123456789abcdef');
+    $payload = (fn () => $this->createPayload(new CallQueuedListener('Listener', 'handle', []), 'default'))->call($queue);
+    Lens::end();
+
+    $job = new SyncJob(app(), $payload, 'redis', 'default');
+    event(new JobProcessing('redis', $job));
+    DB::select('select 1');
+    event(new JobProcessed('redis', $job));
+
+    $lines = LensStore::jobUpdates(['0123456789abcdef'])['0123456789abcdef'];
+
+    expect(array_column($lines, 'status'))->toBe(['Processing', 'Processed'])
+        ->and(array_column($lines[1]['record']['payloads'], 'type'))->toBe(['queries']);
+
+    app(JobsObserver::class)->disable();
     array_map('unlink', glob($dir.'/*') ?: []);
     @rmdir($dir);
 });

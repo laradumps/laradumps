@@ -155,7 +155,9 @@ class LaraDumpsServiceProvider extends ServiceProvider
     private function bootLens(): void
     {
         Capture::addSink(static function (array $payload): void {
-            Lens::record($payload);
+            if (! LensJobs::isOwnStatus($payload)) {
+                Lens::record($payload);
+            }
         }, 'lens');
 
         Event::listen('Laravel\Octane\Events\RequestReceived', static function (): void {

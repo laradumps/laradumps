@@ -34,6 +34,15 @@ final class LensJobs
         }
     }
 
+    /** @param array<string, mixed> $payload */
+    public static function isOwnStatus(array $payload): bool
+    {
+        return self::$capture !== null
+            && ($payload['type'] ?? null) === 'jobs'
+            && is_array($payload['body'] ?? null)
+            && ($payload['body']['job_id'] ?? null) === self::$capture['uuid'];
+    }
+
     private static function eventStatus(object $event): ?string
     {
         return match (true) {
