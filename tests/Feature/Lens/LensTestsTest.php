@@ -67,3 +67,32 @@ it('keeps the last backend records and reads after a cursor', function () {
         ->and(array_column(LensStore::backend('r'.($last - 2)), 'id'))->toBe(['r'.($last - 1), "r{$last}"])
         ->and(LensStore::backend('gone'))->toHaveCount(LensStore::MAX_BACKEND_RECORDS);
 });
+
+it('stores a passing test when all tests are kept', function () {
+    LensTests::keepPassed();
+    LensTests::start(lensTestMethod());
+    DB::select('select 1');
+    LensTests::finish();
+    LensTests::keepPassed(false);
+
+    $records = LensStore::backend();
+
+    expect($records)->toHaveCount(1)
+        ->and($records[0])->toMatchArray(['kind' => 'test', 'status' => 200, 'exception' => '']);
+});
+
+it('records a span around a callback and returns its value', function () {
+    Lens::begin('span-req');
+    $value = Lens::span('Import CSV', fn () => 42);
+    $stop = Lens::span('Manual');
+    $stop();
+    $pending = Lens::end();
+
+    $spans = array_values(array_filter($pending['payloads'], fn (array $p) => $p['type'] === 'lens_span'));
+
+    expect($value)->toBe(42)
+        ->and(array_column(array_column($spans, 'body'), 'label'))->toBe(['Import CSV', 'Manual'])
+        ->and($spans[0]['body']['duration'])->toBeFloat()
+        ->and($spans[0]['src']['file'])->toBe(__FILE__)
+        ->and(Lens::tabOf('lens_span'))->toBeNull();
+});

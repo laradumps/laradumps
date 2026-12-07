@@ -14,9 +14,12 @@ final class LensTests implements Extension
 
     private static ?string $directory = null;
 
+    private static bool $keepPassed = false;
+
     public function bootstrap(Configuration $configuration, Facade $facade, ParameterCollection $parameters): void
     {
         Lens::recordTests();
+        self::$keepPassed = $parameters->has('all') && filter_var($parameters->get('all'), FILTER_VALIDATE_BOOLEAN);
 
         $facade->registerSubscribers(
             new class() implements PreparedSubscriber
@@ -83,7 +86,7 @@ final class LensTests implements Extension
 
         $pending = Lens::end();
 
-        if ($pending === null || $capture['status'] !== 500) {
+        if ($pending === null || ($capture['status'] !== 500 && ! self::$keepPassed)) {
             return;
         }
 
@@ -93,7 +96,7 @@ final class LensTests implements Extension
             'method' => 'TEST',
             'path' => $capture['name'],
             'route' => $capture['file'],
-            'status' => 500,
+            'status' => $capture['status'] === 500 ? 500 : 200,
             'duration_ms' => round((hrtime(true) - $pending['start_hrtime']) / 1e6, 2),
             'started_at' => $pending['started_at'],
             'exception' => $capture['error'],
@@ -101,6 +104,12 @@ final class LensTests implements Extension
             'dropped' => $pending['dropped'],
             'summary' => $pending['summary'],
         ], self::$directory);
+    }
+
+    /** @api */
+    public static function keepPassed(bool $on = true): void
+    {
+        self::$keepPassed = $on;
     }
 
     private static function nameOf(Test $test): string

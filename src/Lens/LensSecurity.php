@@ -11,7 +11,7 @@ final class LensSecurity
     private const array NOT_DUMPS = [
         'patch', 'context', 'time_track', 'json_validate', 'validate',
         'jobs', 'log_application', 'profiler', 'mail', 'brain', 'http', 'too_large',
-        'clear', 'cleared', 'removed', 'gate', 'cache', 'command', 'schedule', 'lens_screen',
+        'clear', 'cleared', 'removed', 'gate', 'cache', 'command', 'schedule', 'lens_screen', 'lens_span',
     ];
 
     /** @var array<string, string> */

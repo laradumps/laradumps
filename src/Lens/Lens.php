@@ -130,6 +130,38 @@ final class Lens
         return LensScreens::screen($id, $label, $icon);
     }
 
+    /**
+     * @api
+     *
+     * @template T
+     *
+     * @param  null|callable(): T  $callback
+     * @return ($callback is null ? \Closure(): void : T)
+     */
+    public static function span(string $label, ?callable $callback = null): mixed
+    {
+        $start = hrtime(true);
+        $caller = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 1)[0];
+        $src = isset($caller['file']) ? ['file' => $caller['file'], 'line' => $caller['line'] ?? 0] : null;
+        $stop = static function () use ($label, $start, $src): void {
+            self::record([
+                'type' => 'lens_span',
+                'body' => ['label' => $label, 'duration' => round((hrtime(true) - $start) / 1e6, 3)],
+                'src' => $src,
+            ]);
+        };
+
+        if ($callback === null) {
+            return $stop;
+        }
+
+        try {
+            return $callback();
+        } finally {
+            $stop();
+        }
+    }
+
     /** @param LensScreenAdapter|\Closure(LensScreen): void|class-string<LensScreenAdapter> $adapter */
     public static function extend(string $id, LensScreenAdapter|\Closure|string $adapter): void
     {
