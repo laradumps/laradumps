@@ -31,7 +31,7 @@ it('captures an observer-off query once, before Lens stores it', function () {
     $stored = Lens::end()['payloads'];
 
     expect($captured)->toHaveCount(1)
-        ->and($stored)->toBe($captured);
+        ->and(array_map(fn (array $payload): array => array_diff_key($payload, ['t' => true]), $stored))->toBe($captured);
 });
 
 it('puts the current job on items captured by observers, not just ds() dumps', function () {

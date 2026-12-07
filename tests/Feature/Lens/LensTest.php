@@ -228,3 +228,27 @@ it('splits Bootstrap and Global middleware at booted and skips LARAVEL_START und
         Lens::setAppStart(null);
     }
 });
+
+it('reports milliseconds since the timeline origin only while a request is recording', function () {
+    $first = Lens::sinceOriginMs();
+    usleep(2000);
+    $second = Lens::sinceOriginMs();
+
+    expect($first)->toBeFloat()
+        ->and($second)->toBeGreaterThan($first);
+
+    Lens::end();
+
+    expect(Lens::sinceOriginMs())->toBeNull();
+});
+
+it('stamps every recorded payload, deferred ones included, with its offset from the timeline origin', function () {
+    Lens::record(['id' => 'a', 'type' => 'dump', 'body' => 'x']);
+    Lens::recordDeferred(['id' => 'b', 'type' => 'queries'], fn (): array => ['id' => 'b', 'type' => 'queries', 'body' => []]);
+
+    $payloads = Lens::end()['payloads'];
+
+    expect($payloads[0]['t'])->toBeFloat()
+        ->and($payloads[1]['t'])->toBeFloat()
+        ->and($payloads[1]['t'])->toBeGreaterThanOrEqual($payloads[0]['t']);
+});

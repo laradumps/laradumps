@@ -49,6 +49,7 @@ class NotificationObserver extends BaseObserver
                 ],
                 badge: 'success',
                 duration: $this->elapsedMs(),
+                at: Lens::sinceOriginMs(),
                 columns: ['Kind', 'Name', 'Target'],
             );
     }
@@ -70,6 +71,7 @@ class NotificationObserver extends BaseObserver
                 ],
                 badge: 'error',
                 duration: $this->elapsedMs(),
+                at: Lens::sinceOriginMs(),
                 columns: ['Kind', 'Name', 'Target'],
             );
     }
@@ -92,6 +94,7 @@ class NotificationObserver extends BaseObserver
                 detail: $inner,
                 badge: 'info',
                 duration: $this->elapsedMs(),
+                at: Lens::sinceOriginMs(),
                 columns: ['Kind', 'Name', 'Target'],
             );
     }

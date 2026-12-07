@@ -22,7 +22,7 @@ final class LensScreenFormatter
 
     /**
      * @param  array<string, mixed>|list<mixed>  $row
-     * @return array{cells: list<string|int|float|bool|null>, badge: ?string, duration: ?float, detail: mixed}
+     * @return array{cells: list<string|int|float|bool|null>, badge: ?string, duration: ?float, detail: mixed, at?: float}
      */
     public static function normalizeRow(array $row): array
     {
@@ -37,12 +37,18 @@ final class LensScreenFormatter
 
         $cells = is_array($row['cells'] ?? null) ? $row['cells'] : [];
 
-        return [
+        $normalized = [
             'cells' => array_map(self::cell(...), array_values($cells)),
             'badge' => self::badge($row['badge'] ?? null),
             'duration' => isset($row['duration']) && is_numeric($row['duration']) ? round((float) $row['duration'], 2) : null,
             'detail' => array_key_exists('detail', $row) && $row['detail'] !== null ? self::scalarOrTree($row['detail']) : null,
         ];
+
+        if (isset($row['at']) && is_numeric($row['at'])) {
+            $normalized['at'] = round((float) $row['at'], 2);
+        }
+
+        return $normalized;
     }
 
     public static function cell(mixed $value): string|int|float|bool|null

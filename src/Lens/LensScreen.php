@@ -111,7 +111,7 @@ final class LensScreen
      * @param  list<mixed>  $cells
      * @param  list<string>|null  $columns
      */
-    public function row(array $cells, mixed $detail = null, ?string $badge = null, ?float $duration = null, ?array $columns = null): self
+    public function row(array $cells, mixed $detail = null, ?string $badge = null, ?float $duration = null, ?array $columns = null, ?float $at = null): self
     {
         if ($this->defaultTableIndex === null) {
             $this->blocks[] = [
@@ -132,6 +132,7 @@ final class LensScreen
             'detail' => $detail,
             'badge' => $badge,
             'duration' => $duration,
+            'at' => $at,
         ]);
         $tableBlock['rows'] = $rows;
         $this->blocks[$this->defaultTableIndex] = $tableBlock;

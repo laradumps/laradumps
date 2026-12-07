@@ -58,6 +58,8 @@ final class Lens
 
     private static ?int $startHrtime = null;
 
+    private static ?int $originHrtime = null;
+
     private static ?int $bootedHrtime = null;
 
     private static ?float $appStartAt = null;
@@ -104,6 +106,7 @@ final class Lens
         self::$overheadNs = 0;
         self::$startedAt = $startedAt ?? microtime(true);
         self::$startHrtime = $startHrtime ?? hrtime(true);
+        self::$originHrtime = null;
         self::$pendingPage = null;
         self::$pendingCarryFrom = null;
         self::$pendingKind = null;
@@ -229,6 +232,7 @@ final class Lens
         }
 
         if (self::admit($tab ?? 'other')) {
+            $payload['t'] = self::sinceOriginMs();
             self::$payloads[] = $payload;
             self::$summaryCache = null;
 
@@ -272,6 +276,11 @@ final class Lens
     public static function serverMsSince(float $startedAt, int $startedHr, ?int $atHrtime = null): float
     {
         return LensTimeline::serverMsSince($startedAt, $startedHr, self::$appStartAt, self::$octaneWorker, $atHrtime);
+    }
+
+    public static function sinceOriginMs(): ?float
+    {
+        return LensTimeline::sinceOriginMs(self::$startHrtime, self::$originHrtime, self::$startedAt, self::$appStartAt, self::$octaneWorker);
     }
 
     public static function mark(string $phase): void
@@ -396,6 +405,7 @@ final class Lens
         self::$marks = [];
         self::$startedAt = null;
         self::$startHrtime = null;
+        self::$originHrtime = null;
         self::$pendingPage = null;
         self::$pendingCarryFrom = null;
         self::$pendingKind = null;
@@ -538,7 +548,7 @@ final class Lens
         $payloads = [];
         foreach (self::$payloads as $item) {
             $payloads[] = isset($item['__build']) && $item['__build'] instanceof \Closure
-                ? ($item['__build'])()
+                ? LensTimeline::carryOffset(($item['__build'])(), $item['t'] ?? null)
                 : $item;
         }
 

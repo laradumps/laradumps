@@ -204,3 +204,16 @@ it('declares a live block the drawer feeds from a browser event', function () {
             'request' => 'get-tracker-data',
         ]);
 });
+
+it('stores the origin offset of a row only when it is given', function () {
+    Lens::begin('req_row_at');
+
+    $screen = Lens::screen('offsets', 'Offsets');
+    $screen->row(cells: ['with'], at: 12.345);
+    $screen->row(cells: ['without']);
+
+    $rows = $screen->toArray()['blocks'][0]['rows'];
+
+    expect($rows[0]['at'])->toBe(12.35)
+        ->and($rows[1])->not->toHaveKey('at');
+});
