@@ -68,7 +68,8 @@ final class Lens
 
     private static ?string $pendingPage = null;
 
-    private static ?string $pendingCarryFrom = null;
+    /** @var array{browser?: string, url?: ?string, referer?: ?string, location?: ?string, navigation?: bool, gone?: list<string>} */
+    private static array $pendingTab = [];
 
     private static ?string $pendingKind = null;
 
@@ -108,7 +109,7 @@ final class Lens
         self::$startHrtime = $startHrtime ?? hrtime(true);
         self::$originHrtime = null;
         self::$pendingPage = null;
-        self::$pendingCarryFrom = null;
+        self::$pendingTab = [];
         self::$pendingKind = null;
         self::$summaryCache = null;
         LensScreens::resetRequest();
@@ -337,10 +338,11 @@ final class Lens
         );
     }
 
-    public static function pending(?string $page, ?string $carryFrom = null, string $kind = 'ajax'): void
+    /** @param  array{browser?: string, url?: ?string, referer?: ?string, location?: ?string, navigation?: bool, gone?: list<string>}  $tab */
+    public static function pending(?string $page, array $tab = [], string $kind = 'ajax'): void
     {
         self::$pendingPage = $page;
-        self::$pendingCarryFrom = $carryFrom;
+        self::$pendingTab = $tab;
         self::$pendingKind = $kind;
     }
 
@@ -355,7 +357,7 @@ final class Lens
      *     started_at: float,
      *     start_hrtime: int,
      *     page: ?string,
-     *     carry_from: ?string,
+     *     tab: array{browser?: string, url?: ?string, referer?: ?string, location?: ?string, navigation?: bool, gone?: list<string>},
      *     kind: string
      * }
      */
@@ -381,7 +383,7 @@ final class Lens
             'started_at' => self::$startedAt ?? microtime(true),
             'start_hrtime' => self::$startHrtime ?? $now,
             'page' => self::$pendingPage,
-            'carry_from' => self::$pendingCarryFrom,
+            'tab' => self::$pendingTab,
             'kind' => self::$pendingKind ?? 'ajax',
         ];
 
@@ -407,7 +409,7 @@ final class Lens
         self::$startHrtime = null;
         self::$originHrtime = null;
         self::$pendingPage = null;
-        self::$pendingCarryFrom = null;
+        self::$pendingTab = [];
         self::$pendingKind = null;
         self::$summaryCache = null;
         LensScreens::resetRequest();

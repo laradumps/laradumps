@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 final class LensRecordBuilder
 {
     /**
-     * @param  array{id: string, payloads: list<array<string, mixed>>, dropped: int, summary: array<string, mixed>, timeline: list<array{label: string, start: float, ms: float}>, duration_ms: float, started_at: float, start_hrtime: int, page: ?string, carry_from: ?string, kind: string}  $pending
+     * @param  array{id: string, payloads: list<array<string, mixed>>, dropped: int, summary: array<string, mixed>, timeline: list<array{label: string, start: float, ms: float}>, duration_ms: float, started_at: float, start_hrtime: int, page: ?string, tab: array{browser?: string, url?: ?string, referer?: ?string, location?: ?string, navigation?: bool, gone?: list<string>}, kind: string}  $pending
      * @return array<string, mixed>
      */
     public static function build(Request $request, mixed $response, array $pending): array

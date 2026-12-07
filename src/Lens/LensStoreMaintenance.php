@@ -6,20 +6,6 @@ namespace LaraDumps\LaraDumps\Lens;
 
 final class LensStoreMaintenance
 {
-    public static function copyRedirects(string $oldPage, string $newFile): void
-    {
-        $oldFile = LensStore::filePath($oldPage);
-        $lines = file_exists($oldFile) ? @file($oldFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) : false;
-        if (! is_array($lines) || $lines === []) {
-            return;
-        }
-
-        $carryLines = self::collectRecentRedirects($lines, microtime(true));
-        if ($carryLines !== []) {
-            @file_put_contents($newFile, implode("\n", array_reverse($carryLines))."\n", FILE_APPEND | LOCK_EX);
-        }
-    }
-
     public static function cleanupDue(): void
     {
         $marker = LensStore::directory().DIRECTORY_SEPARATOR.'.cleanup';
@@ -46,43 +32,10 @@ final class LensStoreMaintenance
         }
     }
 
-    /**
-     * @param  list<string>  $lines
-     * @return list<string>
-     */
-    private static function collectRecentRedirects(array $lines, float $now): array
-    {
-        $carryLines = [];
-
-        for ($i = count($lines) - 1; $i >= 0; $i--) {
-            if (! self::isCarryableRedirect($lines[$i], $now)) {
-                break;
-            }
-
-            $carryLines[] = $lines[$i];
-            if (count($carryLines) >= LensStore::REDIRECT_CARRY_MAX) {
-                break;
-            }
-        }
-
-        return $carryLines;
-    }
-
-    private static function isCarryableRedirect(string $line, float $now): bool
-    {
-        $rec = json_decode($line, true);
-        if (! is_array($rec) || ($rec['kind'] ?? '') !== 'redirect') {
-            return false;
-        }
-
-        $startedAt = is_numeric($rec['started_at'] ?? null) ? (float) $rec['started_at'] : 0.0;
-
-        return ($now - $startedAt) <= LensStore::REDIRECT_CARRY_SECONDS;
-    }
-
     private static function unlinkExpiredFile(string $dir, string $file, int $cutoff): void
     {
-        if ($file === '.' || $file === '..' || ! str_ends_with($file, '.jsonl')) {
+        $tabFile = preg_match('/^(?:browser|redirects)-[a-f0-9]{32}\.json$/', $file) === 1;
+        if ($file === '.' || $file === '..' || (! str_ends_with($file, '.jsonl') && ! $tabFile)) {
             return;
         }
 

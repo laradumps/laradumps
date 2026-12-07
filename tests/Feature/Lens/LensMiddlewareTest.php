@@ -28,7 +28,7 @@ afterEach(function () {
     Lens::resetEnabledCache();
 });
 
-it('injects loader script before </body> on valid HTML response and sets cookie', function () {
+it('injects the page tagger and the loader on a valid HTML response and sets the browser cookie', function () {
     $middleware = new LensMiddleware();
     $request = Request::create('http://localhost/test', 'GET');
 
@@ -43,24 +43,18 @@ it('injects loader script before </body> on valid HTML response and sets cookie'
         ->and($content)->toContain('data-summary=')
         ->and($response->headers->has('X-LaraDumps-Request'))->toBeTrue();
 
-    $cookies = $response->headers->getCookies();
-    $pageCookie = null;
-    foreach ($cookies as $c) {
-        if ($c->getName() === 'laradumps_lens_page') {
-            $pageCookie = $c;
-            break;
-        }
-    }
-    expect($pageCookie)->not->toBeNull()
-        ->and($pageCookie->isHttpOnly())->toBeTrue()
-        ->and($pageCookie->getSameSite())->toBe('lax');
+    $names = array_map(fn (Cookie $c) => $c->getName(), $response->headers->getCookies());
+    expect($names)->toContain(Lens::BROWSER_COOKIE)
+        ->and($names)->not->toContain('laradumps_lens_page')
+        ->and(strpos($content, '/_laradumps/lens/page.js'))->toBeLessThan(strpos($content, '/_laradumps/lens/loader.js'))
+        ->and($content)->toMatch('/<script src="[^"]*page\.js\?v=[^"]*" data-lens-page="[a-f0-9]{32}"><\/script>/');
 
     // Run terminate and verify store gets the record
     $middleware->terminate($request, $response);
     app()->terminate();
 
-    $page = $pageCookie->getValue();
-    $stored = LensStore::get($page);
+    preg_match('/data-page="([a-f0-9]{32})"/', $content, $match);
+    $stored = LensStore::get($match[1]);
     expect($stored)->not->toBeNull()
         ->and($stored['requests'])->toHaveCount(1)
         ->and($stored['requests'][0]['kind'])->toBe('page')
@@ -176,10 +170,10 @@ it('skips what the tabs paused in the drawer show, and keeps recording the rest'
     expect(array_column(Lens::end()['payloads'], 'id'))->toBe(['d1']);
 });
 
-it('records an XHR on the page the pill sends, not the page the cookie last saw, with the summary for the pill', function () {
+it('records an XHR on the page its tab sends, with the summary for the pill', function () {
     $tabPage = str_repeat('a', 32);
     $xhr = function (array $cookies = []) use ($tabPage) {
-        $request = Request::create('http://localhost/api', 'GET', cookies: ['laradumps_lens_page' => str_repeat('b', 32)] + $cookies);
+        $request = Request::create('http://localhost/api', 'GET', cookies: $cookies);
         $request->headers->set('X-Requested-With', 'XMLHttpRequest');
         $request->headers->set('X-LaraDumps-Page', $tabPage);
 
@@ -235,11 +229,9 @@ it('records the route pattern, its action and whether the run is the first on th
         $middleware->terminate($request, $response);
         app()->terminate();
 
-        foreach ($response->headers->getCookies() as $cookie) {
-            if ($cookie->getName() === 'laradumps_lens_page') {
-                return LensStore::get($cookie->getValue())['requests'][0];
-            }
-        }
+        preg_match('/data-page="([a-f0-9]{32})"/', (string) $response->getContent(), $match);
+
+        return LensStore::get($match[1])['requests'][0];
     };
 
     $first = $run();

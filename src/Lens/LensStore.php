@@ -50,7 +50,7 @@ final class LensStore
     /**
      * @param  array<string, mixed>  $record
      */
-    public static function append(string $page, array $record, ?string $carryFrom = null): void
+    public static function append(string $page, array $record): void
     {
         if (preg_match('/^[a-f0-9]{32}$/', $page) !== 1) {
             return;
@@ -63,9 +63,6 @@ final class LensStore
             if ($isNewFile) {
                 self::cleanupDue();
 
-                if ($carryFrom !== null && preg_match('/^[a-f0-9]{32}$/', $carryFrom) === 1) {
-                    self::copyRedirects($carryFrom, $file);
-                }
             }
 
             $size = @filesize($file);
@@ -228,15 +225,34 @@ final class LensStore
         return LensJobStore::jobUpdates($requestIds);
     }
 
+    /** @param  list<string>  $lines */
+    public static function prepend(string $page, array $lines): void
+    {
+        if ($lines === [] || preg_match('/^[a-f0-9]{32}$/', $page) !== 1) {
+            return;
+        }
+
+        $handle = @fopen(self::filePath($page), 'c+');
+        if ($handle === false) {
+            return;
+        }
+
+        try {
+            @flock($handle, LOCK_EX);
+            $content = (string) stream_get_contents($handle);
+            ftruncate($handle, 0);
+            rewind($handle);
+            fwrite($handle, implode("\n", $lines)."\n".$content);
+        } finally {
+            @flock($handle, LOCK_UN);
+            fclose($handle);
+        }
+    }
+
     /** @return list<array<string, mixed>> */
     public static function jobRecords(string $page): array
     {
         return LensJobStore::jobRecords($page);
-    }
-
-    public static function copyRedirects(string $oldPage, string $newFile): void
-    {
-        LensStoreMaintenance::copyRedirects($oldPage, $newFile);
     }
 
     public static function cleanupDue(): void

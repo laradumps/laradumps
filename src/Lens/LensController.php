@@ -10,6 +10,7 @@ final class LensController
 {
     private const array ROUTES = [
         ['GET', '#^loader\.js$#', 'loader'],
+        ['GET', '#^page\.js$#', 'pageScript'],
         ['GET', '#^livewire\.js$#', 'livewire'],
         ['GET', '#^app\.js$#', 'app'],
         ['GET', '#^tab$#', 'tab'],
@@ -49,6 +50,7 @@ final class LensController
     {
         return match ($action) {
             'loader' => $this->loader(),
+            'pageScript' => LensAssetResponder::script('page.js'),
             'livewire' => $this->livewire(),
             'app' => $this->app($request),
             'tab' => $this->tab(),
@@ -111,6 +113,7 @@ final class LensController
 
         LensStore::cleanupDue();
 
+        LensTabs::adoptInto($request, $page);
         $since = $request->query('since');
         $data = LensStore::get($page, is_string($since) ? $since : null);
         if ($data === null) {

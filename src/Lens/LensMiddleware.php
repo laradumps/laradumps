@@ -26,9 +26,9 @@ class LensMiddleware
             $this->beginCapture($request, $requestId, $startedAt, $lensStart);
         }
 
-        $page = $this->validPage($request->headers->get('X-LaraDumps-Page'))
-            ?? $this->validPage($request->cookies->get('laradumps_lens_page'));
+        $page = $this->validPage($request->headers->get('X-LaraDumps-Page'));
         $browser = $this->validPage($request->cookies->get(Lens::BROWSER_COOKIE));
+        $request->attributes->set(LensTabs::GONE_COOKIE, LensTabs::gone($request));
 
         Lens::addOverhead(hrtime(true) - $lensStart);
 
@@ -45,12 +45,13 @@ class LensMiddleware
 
     public function isInjectable(Request $request, mixed $response): bool
     {
-        return LensHtmlInjector::isInjectable($request, $response);
+        return (LensTabs::isNavigation($request) || $request->headers->has('X-LaraDumps-Page'))
+            && LensHtmlInjector::isInjectable($request, $response);
     }
 
     public function kindOf(Request $request, mixed $response): string
     {
-        if ($response instanceof SymfonyResponse && $response->isRedirection()) {
+        if ($response instanceof SymfonyResponse && $response->isRedirection() && $response->headers->has('Location')) {
             return 'redirect';
         }
         if ($request->headers->has('X-Livewire')) {
@@ -106,7 +107,7 @@ class LensMiddleware
             if ($response instanceof SymfonyResponse && $this->isInjectable($request, $response)) {
                 $this->injectAndSetCookies($request, $response, $requestId, $page, $browser, $paused);
             } else {
-                $this->recordNonHtmlResponse($request, $response, $page, $paused);
+                $this->recordNonHtmlResponse($request, $response, $page, $browser, $paused);
             }
 
             Lens::addOverhead(hrtime(true) - $lensPost);
@@ -130,15 +131,26 @@ class LensMiddleware
 
         LensHtmlInjector::injectLoader($request, $response, $newPage, $token, $requestId, $summary, LensHtmlInjector::resolveNonce());
 
-        $response->headers->setCookie(new Cookie('laradumps_lens_page', $newPage, 0, '/', null, $request->isSecure(), true, false, 'lax'));
         $response->headers->setCookie(new Cookie(Lens::BROWSER_COOKIE, $browser, time() + 31536000, '/', null, $request->isSecure(), true, false, 'lax'));
 
-        Lens::pending($newPage, carryFrom: $page, kind: 'page');
+        Lens::pending($newPage, ['browser' => $browser, 'url' => LensTabs::requestTarget($request)], 'page');
     }
 
-    private function recordNonHtmlResponse(Request $request, mixed $response, ?string $page, bool $paused): void
+    private function recordNonHtmlResponse(Request $request, mixed $response, ?string $page, ?string $browser, bool $paused): void
     {
-        Lens::pending($page, kind: $this->kindOf($request, $response));
+        $tab = [];
+        if ($browser !== null) {
+            $tab = [
+                'browser' => $browser,
+                'url' => LensTabs::requestTarget($request),
+                'referer' => LensTabs::target($request, $request->headers->get('Referer')),
+                'location' => $response instanceof SymfonyResponse ? LensTabs::target($request, $response->headers->get('Location')) : null,
+                'navigation' => LensTabs::isNavigation($request),
+                'gone' => LensTabs::gone($request),
+            ];
+        }
+
+        Lens::pending($page, $tab, $this->kindOf($request, $response));
 
         if (! $paused && $page !== null && $response instanceof SymfonyResponse) {
             $response->headers->set('X-LaraDumps-Summary', (string) json_encode(Lens::summary()));
@@ -170,17 +182,30 @@ class LensMiddleware
             }
 
             $record = LensRecordBuilder::build($request, $response, $pending);
-            $page = $pending['page'];
+            $tab = $pending['tab'];
+            $browser = $tab['browser'] ?? null;
 
-            if ($page !== null && $page !== '') {
-                $record['cold'] = LensBaselines::observe($record);
-                LensStore::append(page: $page, record: $record, carryFrom: $pending['carry_from']);
+            if ($browser === null) {
+                $this->storeWithoutBrowser($record, $pending['page']);
 
                 return;
             }
 
-            LensStore::appendBackend($record);
+            LensTabRouter::store($record, $pending['page'], $browser, $tab);
         } catch (\Throwable) {
         }
+    }
+
+    /** @param  array<string, mixed>  $record */
+    private function storeWithoutBrowser(array $record, ?string $page): void
+    {
+        if ($page === null) {
+            LensStore::appendBackend($record);
+
+            return;
+        }
+
+        $record['cold'] = LensBaselines::observe($record);
+        LensStore::append(page: $page, record: $record);
     }
 }

@@ -165,7 +165,14 @@ final class LensHtmlInjector
             ? '<link rel="preload" as="script" href="'.htmlspecialchars($appSrc, ENT_QUOTES).'" fetchpriority="high">'
             : '';
 
-        $script = $preload
+        $tagging = $paused
+            ? ''
+            : '<script src="'.htmlspecialchars(url('/_laradumps/lens/page.js').'?v='.Lens::assetHash('page.js'), ENT_QUOTES).'"'
+                .$nonceAttr
+                .' data-lens-page="'.htmlspecialchars($page, ENT_QUOTES).'"></script>';
+
+        $script = $tagging
+            .$preload
             .'<script src="'.htmlspecialchars($src, ENT_QUOTES).'" async fetchpriority="high"'
             .$nonceAttr
             .' data-page="'.htmlspecialchars($page, ENT_QUOTES).'"'

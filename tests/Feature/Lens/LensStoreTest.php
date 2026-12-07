@@ -148,58 +148,6 @@ it('reads only what was appended after the cursor', function () {
         ->and(LensStore::get($page, 'not-an-offset')['requests'])->toHaveCount(4);
 });
 
-it('copies trailing redirect records within 10s on carryFrom', function () {
-    $oldPage = bin2hex(random_bytes(16));
-    $newPage = bin2hex(random_bytes(16));
-    $now = microtime(true);
-
-    // Old page: 1 normal page, 2 redirects
-    LensStore::append($oldPage, [
-        'id' => 'rec_old_page',
-        'kind' => 'page',
-        'method' => 'GET',
-        'path' => '/login',
-        'route' => null,
-        'status' => 200,
-        'duration_ms' => 2.0,
-        'started_at' => $now - 5,
-        'payloads' => [],
-        'dropped' => 0,
-    ]);
-
-    LensStore::append($oldPage, [
-        'id' => 'rec_redirect_1',
-        'kind' => 'redirect',
-        'method' => 'POST',
-        'path' => '/login',
-        'route' => null,
-        'status' => 302,
-        'duration_ms' => 3.0,
-        'started_at' => $now - 2,
-        'payloads' => [],
-        'dropped' => 0,
-    ]);
-
-    LensStore::append($newPage, [
-        'id' => 'rec_new_page',
-        'kind' => 'page',
-        'method' => 'GET',
-        'path' => '/dashboard',
-        'route' => null,
-        'status' => 200,
-        'duration_ms' => 4.0,
-        'started_at' => $now,
-        'payloads' => [],
-        'dropped' => 0,
-    ], carryFrom: $oldPage);
-
-    $result = LensStore::get($newPage);
-    expect($result['requests'])->toHaveCount(2)
-        ->and($result['requests'][0]['id'])->toBe('rec_redirect_1')
-        ->and($result['requests'][0]['kind'])->toBe('redirect')
-        ->and($result['requests'][1]['id'])->toBe('rec_new_page');
-});
-
 it('cleans up files older than TTL (10 minutes)', function () {
     $oldFile = $this->tempDir.'/'.bin2hex(random_bytes(16)).'.jsonl';
     file_put_contents($oldFile, "{}\n");
