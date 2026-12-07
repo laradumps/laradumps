@@ -10,6 +10,8 @@ final class LensHistory
 
     public const int MAX_RESULTS = 200;
 
+    public const int MAX_AGE_SECONDS = 604800;
+
     public static function file(): string
     {
         return LensStore::directory().DIRECTORY_SEPARATOR.'history.ndjson';
@@ -33,6 +35,11 @@ final class LensHistory
             @file_put_contents($file, $line."\n", FILE_APPEND | LOCK_EX);
         } catch (\Throwable) {
         }
+    }
+
+    public static function clear(): void
+    {
+        @unlink(self::file());
     }
 
     /** @return array{text: ?string, status: ?string, from: ?float, to: ?float} */

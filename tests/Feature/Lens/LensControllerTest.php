@@ -2,7 +2,7 @@
 
 use Illuminate\Support\Facades\Config as LaravelConfig;
 use LaraDumps\LaraDumps\LaraDumpsServiceProvider;
-use LaraDumps\LaraDumps\Lens\{Lens, LensStore};
+use LaraDumps\LaraDumps\Lens\{Lens, LensHistory, LensStore};
 use LaraDumps\LaraDumpsCore\Actions\Config;
 
 beforeEach(function () {
@@ -235,6 +235,24 @@ it('opens the tab on a page of its own that lists requests made without a page',
     $this->withUnencryptedCookie(Lens::BROWSER_COOKIE, str_repeat('b', 32))
         ->get("/_laradumps/lens/pages/{$boot[1]}?token={$boot[2]}")
         ->assertNotFound();
+});
+
+it('clears the history only for a page of this browser', function () {
+    LensHistory::append(['id' => 'h1', 'kind' => 'api', 'method' => 'GET', 'path' => '/api/orders', 'route' => null, 'status' => 200, 'duration_ms' => 1, 'started_at' => time(), 'payloads' => [], 'dropped' => 0]);
+    $page = bin2hex(random_bytes(16));
+    LensStore::open($page);
+    $token = Lens::token($page, LENS_BROWSER);
+
+    $this->withUnencryptedCookie(Lens::BROWSER_COOKIE, str_repeat('d', 32))
+        ->delete("/_laradumps/lens/pages/$page/history?token=$token")
+        ->assertNotFound();
+    expect(LensHistory::search([]))->toHaveCount(1);
+
+    $this->withUnencryptedCookie(Lens::BROWSER_COOKIE, LENS_BROWSER)
+        ->delete("/_laradumps/lens/pages/$page/history?token=$token")
+        ->assertOk()
+        ->assertJsonPath('requests', []);
+    expect(LensHistory::search([]))->toBe([]);
 });
 
 it('serves what the browser needs to install the tab as an app', function () {

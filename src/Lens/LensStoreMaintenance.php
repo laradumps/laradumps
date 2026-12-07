@@ -16,6 +16,7 @@ final class LensStoreMaintenance
 
         @touch($marker);
         self::cleanup();
+        self::dropHistoryOlderThan(time() - LensHistory::MAX_AGE_SECONDS);
     }
 
     public static function cleanup(): void
@@ -48,5 +49,38 @@ final class LensStoreMaintenance
         if ($mtime !== false && $mtime < $cutoff) {
             @unlink($fullPath);
         }
+    }
+
+    public static function dropHistoryOlderThan(float $cutoff): void
+    {
+        $handle = @fopen(LensHistory::file(), 'c+');
+        if ($handle === false) {
+            return;
+        }
+
+        try {
+            @flock($handle, LOCK_EX);
+            $first = fgets($handle);
+            if ($first === false || self::startedAt($first) >= $cutoff) {
+                return;
+            }
+
+            $kept = '';
+            while (($line = fgets($handle)) !== false) {
+                $kept .= $kept !== '' || self::startedAt($line) >= $cutoff ? $line : '';
+            }
+
+            ftruncate($handle, 0);
+            rewind($handle);
+            fwrite($handle, $kept);
+        } finally {
+            @flock($handle, LOCK_UN);
+            fclose($handle);
+        }
+    }
+
+    private static function startedAt(string $line): float
+    {
+        return preg_match('/"started_at":([0-9.]+)/', $line, $match) === 1 ? (float) $match[1] : 0.0;
     }
 }

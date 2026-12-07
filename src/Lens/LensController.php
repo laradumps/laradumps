@@ -20,6 +20,7 @@ final class LensController
         ['GET', '#^pages/([^/]+)$#', 'page'],
         ['GET', '#^pages/([^/]+)/records$#', 'records'],
         ['GET', '#^pages/([^/]+)/history$#', 'history'],
+        ['DELETE', '#^pages/([^/]+)/history$#', 'clearHistory'],
         ['GET', '#^pages/([^/]+)/explain/([^/]+)/([^/]+)$#', 'explain'],
         ['GET', '#^pages/([^/]+)/flags$#', 'flags'],
         ['GET', '#^pages/([^/]+)/baselines$#', 'baselines'],
@@ -64,6 +65,7 @@ final class LensController
             'page' => $this->page($request, $args[0] ?? ''),
             'records' => $this->records($request, $args[0] ?? ''),
             'history' => $this->history($request, $args[0] ?? ''),
+            'clearHistory' => $this->clearHistory($request, $args[0] ?? ''),
             'explain' => $this->explain($request, $args[0] ?? '', $args[1] ?? '', $args[2] ?? ''),
             'flags' => $this->flags($request, $args[0] ?? ''),
             'baselines' => $this->baselines($request, $args[0] ?? ''),
@@ -248,6 +250,14 @@ final class LensController
         $this->authorize($request, $page);
 
         return $this->json($request, ['requests' => LensHistory::search(LensHistory::filters($request))]);
+    }
+
+    public function clearHistory(Request $request, string $page): Response
+    {
+        $this->authorize($request, $page);
+        LensHistory::clear();
+
+        return $this->json($request, ['requests' => []]);
     }
 
     public function explain(Request $request, string $page, string $record, string $payload): Response

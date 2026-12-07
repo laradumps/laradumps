@@ -2,7 +2,7 @@
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Config as LaravelConfig;
-use LaraDumps\LaraDumps\Lens\{Lens, LensHistory, LensMiddleware, LensStore};
+use LaraDumps\LaraDumps\Lens\{Lens, LensHistory, LensMiddleware, LensStore, LensStoreMaintenance};
 use Symfony\Component\HttpFoundation\JsonResponse;
 
 beforeEach(function () {
@@ -55,4 +55,25 @@ it('records every request the middleware stores', function () {
     app()->terminate();
 
     expect(LensHistory::search(['text' => '/api/orders']))->toHaveCount(1);
+});
+
+it('drops requests older than the cutoff and keeps the rest', function () {
+    LensHistory::append(historyRecord('old1', '/api/orders', 200, 100));
+    LensHistory::append(historyRecord('old2', '/api/orders', 200, 200));
+    LensHistory::append(historyRecord('new', '/api/orders', 200, 300));
+
+    LensStoreMaintenance::dropHistoryOlderThan(250);
+    expect(array_column(LensHistory::search([]), 'id'))->toBe(['new']);
+
+    LensStoreMaintenance::dropHistoryOlderThan(250);
+    expect(array_column(LensHistory::search([]), 'id'))->toBe(['new']);
+});
+
+it('prunes requests older than a week when the store cleans up', function () {
+    LensHistory::append(historyRecord('stale', '/api/orders', 200, time() - LensHistory::MAX_AGE_SECONDS - 60));
+    LensHistory::append(historyRecord('fresh', '/api/orders', 200, time()));
+
+    LensStore::cleanupDue();
+
+    expect(array_column(LensHistory::search([]), 'id'))->toBe(['fresh']);
 });
