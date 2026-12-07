@@ -28,6 +28,9 @@ final class LensController
         ['GET', '#^pages/([^/]+)/compare/([^/]+)$#', 'compareMarkdown'],
         ['POST', '#^pages/([^/]+)/sync-config$#', 'syncConfig'],
         ['POST', '#^pages/([^/]+)/observers$#', 'updateObserver'],
+        ['GET', '#^pages/([^/]+)/updates$#', 'updates'],
+        ['POST', '#^pages/([^/]+)/updates$#', 'runUpdate'],
+        ['GET', '#^pages/([^/]+)/updates/status$#', 'updateStatus'],
     ];
 
     public function handle(Request $request, string $path): Response
@@ -68,6 +71,9 @@ final class LensController
             'compareMarkdown' => $this->compareMarkdown($request, $args[0] ?? '', $args[1] ?? ''),
             'syncConfig' => $this->syncConfig($request, $args[0] ?? ''),
             'updateObserver' => $this->updateObserver($request, $args[0] ?? ''),
+            'updates' => $this->updates($request, $args[0] ?? ''),
+            'runUpdate' => $this->runUpdate($request, $args[0] ?? ''),
+            'updateStatus' => $this->updateStatus($request, $args[0] ?? ''),
             default => abort(404),
         };
     }
@@ -198,6 +204,27 @@ final class LensController
             'observers' => LensYamlObservers::state(),
             'livewire' => Config::lensObserver('livewire'),
         ]);
+    }
+
+    public function updates(Request $request, string $page): Response
+    {
+        $this->authorize($request, $page);
+
+        return $this->json($request, LensUpdates::check($request->boolean('fresh')));
+    }
+
+    public function runUpdate(Request $request, string $page): Response
+    {
+        $this->authorize($request, $page);
+
+        return $this->json($request, LensUpdateRunner::run());
+    }
+
+    public function updateStatus(Request $request, string $page): Response
+    {
+        $this->authorize($request, $page);
+
+        return $this->json($request, LensUpdateRunner::status());
     }
 
     public function records(Request $request, string $page): Response
