@@ -25,7 +25,7 @@ final class LensHttpResponder
     /** @param array<string, mixed> $data */
     public static function json(Request $request, array $data, int $status = 200): Response
     {
-        $body = (string) json_encode($data, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+        $body = LensEnvGuard::scrub((string) json_encode($data, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
         $headers = [
             'Content-Type' => 'application/json; charset=utf-8',
             'X-Content-Type-Options' => 'nosniff',

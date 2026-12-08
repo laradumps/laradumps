@@ -34,7 +34,7 @@ final class LensStoreEncoder
             return null;
         }
 
-        return substr($line, 0, -1).($line === '{}' ? '' : ',').'"payloads":['.implode(',', $encoded).']}';
+        return LensEnvGuard::scrub(substr($line, 0, -1).($line === '{}' ? '' : ',').'"payloads":['.implode(',', $encoded).']}');
     }
 
     /**

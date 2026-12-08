@@ -113,6 +113,7 @@ final class Lens
         self::$pendingKind = null;
         self::$summaryCache = null;
         LensScreens::resetRequest();
+        LensEnvGuard::reset();
     }
 
     public static function setViewsVendor(bool $on): void
@@ -445,6 +446,7 @@ final class Lens
         self::$pendingKind = null;
         self::$summaryCache = null;
         LensScreens::resetRequest();
+        LensEnvGuard::reset();
     }
 
     public static function recording(): bool

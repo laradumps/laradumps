@@ -105,16 +105,14 @@ final class LensScreens
     {
         try {
             $screen = self::screen($id);
-            if (is_string($adapter)) {
-                $instance = app($adapter);
+            LensEnvGuard::fence(static function () use ($adapter, $screen): void {
+                $instance = is_string($adapter) ? app($adapter) : $adapter;
                 if ($instance instanceof LensScreenAdapter) {
                     $instance->build($screen);
+                } elseif ($instance instanceof \Closure) {
+                    $instance($screen);
                 }
-
-                return;
-            }
-
-            $adapter instanceof LensScreenAdapter ? $adapter->build($screen) : $adapter($screen);
+            });
         } catch (\Throwable) {
         }
     }
