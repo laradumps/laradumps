@@ -19,12 +19,12 @@ afterEach(function () {
     LensStore::setStorageDir(null);
 });
 
-function lensTestMethod(): TestMethod
+function lensTestMethod(string $class = 'Tests\\Feature\\OrderTest', string $file = '/app/tests/Feature/OrderTest.php'): TestMethod
 {
     return new TestMethod(
-        'Tests\\Feature\\OrderTest',
+        $class,
         'test_it_ships',
-        '/app/tests/Feature/OrderTest.php',
+        $file,
         10,
         new TestDox('Order', 'It ships', 'It ships'),
         MetadataCollection::fromArray([]),
@@ -50,7 +50,7 @@ it('stores a failed test with what it ran', function () {
     $records = LensStore::backend();
 
     expect($records)->toHaveCount(1)
-        ->and($records[0])->toMatchArray(['kind' => 'test', 'method' => 'TEST', 'path' => 'OrderTest › It ships', 'status' => 500, 'exception' => 'boom'])
+        ->and($records[0])->toMatchArray(['kind' => 'test', 'method' => 'TEST', 'path' => 'OrderTest › It ships', 'route' => '/app/tests/Feature/OrderTest.php:10', 'status' => 500, 'exception' => 'boom'])
         ->and(array_column($records[0]['payloads'], 'type'))->toContain('queries');
 });
 
@@ -96,3 +96,26 @@ it('records a span around a callback and returns its value', function () {
         ->and($spans[0]['src']['file'])->toBe(__FILE__)
         ->and(Lens::tabOf('lens_span'))->toBeNull();
 });
+
+it('points a failed test at the line that failed', function () {
+    LensTests::start(lensTestMethod(file: __FILE__));
+    $line = __LINE__ + 1;
+    LensTests::outcome(500, ThrowableBuilder::from(new RuntimeException('boom')));
+    LensTests::finish();
+
+    expect(LensStore::backend()[0]['route'])->toBe(__FILE__.':'.$line);
+});
+
+it('reads the test file of a Pest test', function () {
+    LensTests::keepPassed();
+    LensTests::start(lensTestMethod(LensPestLikeTest::class, '/app/vendor/pestphp/pest/src/Factories/TestCaseFactory.php(179) : eval()\'d code'));
+    LensTests::finish();
+    LensTests::keepPassed(false);
+
+    expect(LensStore::backend()[0]['route'])->toBe('/app/tests/Feature/OrderTest.php');
+});
+
+final class LensPestLikeTest
+{
+    public static string $__filename = '/app/tests/Feature/OrderTest.php';
+}

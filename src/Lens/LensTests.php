@@ -9,7 +9,7 @@ use PHPUnit\TextUI\Configuration\Configuration;
 
 final class LensTests implements Extension
 {
-    /** @var null|array{record: string, name: string, file: string, status: int, error: string} */
+    /** @var null|array{record: string, name: string, file: string, line: int, status: int, error: string} */
     private static ?array $capture = null;
 
     private static ?string $directory = null;
@@ -62,7 +62,8 @@ final class LensTests implements Extension
         self::$directory = LensStore::directory();
         $record = bin2hex(random_bytes(8));
         Lens::begin($record);
-        self::$capture = ['record' => $record, 'name' => self::nameOf($test), 'file' => $test->file(), 'status' => 0, 'error' => ''];
+        [$file, $line] = self::sourceOf($test);
+        self::$capture = ['record' => $record, 'name' => self::nameOf($test), 'file' => $file, 'line' => $line, 'status' => 0, 'error' => ''];
     }
 
     public static function outcome(int $status, ?TestThrowable $throwable = null): void
@@ -73,6 +74,11 @@ final class LensTests implements Extension
 
         self::$capture['status'] = $status;
         self::$capture['error'] = $throwable?->message() ?? '';
+
+        $file = preg_quote(self::$capture['file'], '/');
+        if ($throwable !== null && preg_match('/^'.$file.':(\d+)$/m', $throwable->stackTrace(), $match) === 1) {
+            self::$capture['line'] = (int) $match[1];
+        }
     }
 
     public static function finish(): void
@@ -95,7 +101,7 @@ final class LensTests implements Extension
             'kind' => 'test',
             'method' => 'TEST',
             'path' => $capture['name'],
-            'route' => $capture['file'],
+            'route' => LensInspector::relative($capture['file']).($capture['line'] > 0 ? ':'.$capture['line'] : ''),
             'status' => $capture['status'] === 500 ? 500 : 200,
             'duration_ms' => round((hrtime(true) - $pending['start_hrtime']) / 1e6, 2),
             'started_at' => $pending['started_at'],
@@ -110,6 +116,24 @@ final class LensTests implements Extension
     public static function keepPassed(bool $on = true): void
     {
         self::$keepPassed = $on;
+    }
+
+    /** @return array{string, int} */
+    private static function sourceOf(Test $test): array
+    {
+        if (! $test instanceof TestMethod) {
+            return [$test->file(), 0];
+        }
+
+        $file = property_exists($test->className(), '__filename')
+            ? (new \ReflectionProperty($test->className(), '__filename'))->getValue()
+            : null;
+
+        if (is_string($file)) {
+            return [$file, 0];
+        }
+
+        return [$test->file(), $test->line()];
     }
 
     private static function nameOf(Test $test): string
