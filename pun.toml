@@ -1,0 +1,54 @@
+[extensions]
+laravel = "on"
+pest = "on"
+phpunit = "on"
+carbon = "on"
+mockery = "on"
+
+[format]
+preset = "laravel"
+
+[format.rules]
+"operators/new-parentheses" = { anonymous-class = true, named-class = true }
+"imports/group" = true
+"arrays/indentation" = false
+"imports/single-per-statement" = false
+
+[lint]
+sets = ["rector/dead-code", "rector/code-quality", "rector/type-declaration", "rector/php-sets"]
+exclude = ["phpstan", "resources", "tests"]
+
+[lint.rules]
+"refactor/rename-phpdoc-tag" = "error"
+"functions/no-unused-closure-use" = "error"
+"style/no-alias-function" = "error"
+"statements/no-empty" = "error"
+"phpdoc/no-superfluous-tags" = { allow-mixed = true, allow-unused-params = true }
+"functions/no-unreachable-default-argument-value" = "error"
+"imports/no-unused" = "error"
+"control-flow/no-useless-return" = "error"
+"dead-code/no-unused-return-type" = "off"
+"style/require-ordered-traits" = "error"
+"phpunit/require-method-casing" = { case = "snake-case" }
+"phpunit/require-protected-setup" = "error"
+"phpdoc/no-access" = "error"
+"phpdoc/no-package" = "error"
+"phpdoc/no-useless-inheritdoc" = "error"
+"classes/prefer-self-in-final" = "error"
+"control-flow/prefer-bare-return" = "error"
+"style/prefer-short-ternary" = { all-contexts = true }
+"style/prefer-class-constant" = { namespaced-only = true, checks = ["string-class-name"] }
+"operators/prefer-coalesce" = { null-checks = true }
+"style/no-sleep-wakeup" = "error"
+"refactor/add-override-attribute" = "error"
+"control-flow/no-return-assignment" = { skip-commented = true }
+"style/prefer-empty-string-compare" = { identical-or-greater-only = true }
+"complexity/no-redundant-nullsafe" = "off"
+"laravel/no-useless-value-call" = "off"
+"laravel/no-useless-with-call" = "off"
+
+[[lint.overrides]]
+files = ["src"]
+rules = { "arrays/no-implicit-array-creation" = "error", "classes/no-explicit-constructor-call" = "error", "classes/no-static-constructor-call" = "error", "complexity/no-redundant-nullsafe" = "error", "control-flow/no-for-init-overwrite" = "error", "control-flow/no-loop-variable-overwrite" = "error", "functions/require-array-filter-callback" = "error", "functions/require-strict-function-call" = "error", "laravel/no-useless-value-call" = "error", "laravel/no-useless-with-call" = "error", "operators/no-loose-equality" = "error", "style/no-dynamic-method-call" = "error", "style/no-dynamic-method-callable" = "error", "style/no-dynamic-property" = "error", "style/no-dynamic-static-call" = "error", "style/no-dynamic-static-callable" = "error", "style/no-dynamic-static-property" = "error", "style/no-empty" = "error", "style/no-short-ternary" = "error", "style/no-variable-variable" = "error" }
+
+

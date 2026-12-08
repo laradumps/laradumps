@@ -40,7 +40,7 @@ final class LensUpdateRunner
             escapeshellarg(base_path()),
             self::home(),
             (string) self::composer(),
-            implode(' ', array_map('escapeshellarg', LensUpdates::PACKAGES)),
+            implode(' ', array_map(escapeshellarg(...), LensUpdates::PACKAGES)),
             escapeshellarg(LensUpdates::path('update.log')),
             escapeshellarg(LensUpdates::path('update.exit')),
         );

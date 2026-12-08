@@ -56,6 +56,7 @@ class MailablePayload extends Payload
         }
     }
 
+    /** @param array<array{address: string, name?: string|null}> $persons */
     protected function convertToPersons(array $persons): array
     {
         return collect($persons)

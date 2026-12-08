@@ -104,7 +104,7 @@ final class LensPackagist
 
     private static function fetch(string $url): ?string
     {
-        if (self::$fetcher !== null) {
+        if (self::$fetcher instanceof \Closure) {
             return (self::$fetcher)($url);
         }
 

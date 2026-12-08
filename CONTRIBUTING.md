@@ -47,10 +47,10 @@ git checkout -b feature/my-new-feature
 
 Write your code and, when you are done, run the following checks:
 
-Run the Pint fix:
+Run the format and lint fixes:
 
 ```Shell
-composer pint:fix
+composer fix
 ```
 
 Run tests and static analysis:

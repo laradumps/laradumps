@@ -76,7 +76,7 @@ final class LensTests implements Extension
         self::$capture['error'] = $throwable?->message() ?? '';
 
         $file = preg_quote(self::$capture['file'], '/');
-        if ($throwable !== null && preg_match('/^'.$file.':(\d+)$/m', $throwable->stackTrace(), $match) === 1) {
+        if ($throwable instanceof TestThrowable && preg_match('/^'.$file.':(\d+)$/m', $throwable->stackTrace(), $match) === 1) {
             self::$capture['line'] = (int) $match[1];
         }
     }

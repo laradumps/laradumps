@@ -50,8 +50,8 @@ class ViewObserver extends BaseObserver
                 detail: $dataKeys === [] ? null : ['data_keys' => $dataKeys],
                 badge: $isVendor || str_starts_with($view->name(), 'livewire.') ? 'info' : null,
                 duration: $ms,
-                at: Lens::sinceOriginMs(),
                 columns: ['View', 'Path'],
+                at: Lens::sinceOriginMs(),
             );
     }
 

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace LaraDumps\LaraDumps\Lens;
 
 use Illuminate\Console\Events\{CommandFinished, CommandStarting};

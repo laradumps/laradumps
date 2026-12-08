@@ -105,10 +105,10 @@ final class LensHistory
     /** @return null|array<string, mixed> */
     private static function decode(string $line): ?array
     {
-        $record = json_decode($line, true);
+        /** @var null|array<string, mixed> $decoded */
+        $decoded = json_decode($line, true);
 
-        /** @var null|array<string, mixed> */
-        return is_array($record) ? $record : null;
+        return is_array($decoded) ? $decoded : null;
     }
 
     /** @param  array<string, mixed>  $record */

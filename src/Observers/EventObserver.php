@@ -67,8 +67,8 @@ class EventObserver extends BaseObserver
                 detail: $detail,
                 badge: $listeners > 0 ? 'info' : null,
                 duration: $ms,
-                at: Lens::sinceOriginMs(),
                 columns: ['Event', 'Listeners'],
+                at: Lens::sinceOriginMs(),
             );
     }
 

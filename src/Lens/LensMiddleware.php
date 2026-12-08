@@ -105,7 +105,7 @@ class LensMiddleware
             }
 
             if ($response instanceof SymfonyResponse && $this->isInjectable($request, $response)) {
-                $this->injectAndSetCookies($request, $response, $requestId, $page, $browser, $paused);
+                $this->injectAndSetCookies($request, $response, $requestId, $browser, $paused);
             } else {
                 $this->recordNonHtmlResponse($request, $response, $page, $browser, $paused);
 
@@ -124,7 +124,6 @@ class LensMiddleware
         Request $request,
         SymfonyResponse $response,
         string $requestId,
-        ?string $page,
         ?string $browser,
         bool $paused,
     ): void {

@@ -78,7 +78,7 @@ final class LensTabs
     {
         $read = $request->attributes->get(self::GONE_COOKIE);
         if (is_array($read)) {
-            return array_values(array_filter($read, 'is_string'));
+            return array_values(array_filter($read, is_string(...)));
         }
 
         $value = $request->cookies->get(self::GONE_COOKIE);
