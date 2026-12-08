@@ -48,19 +48,19 @@ jobs:
           composer install
 
       - name: Format 👨‍🏭
-        if: matrix.php == '8.5' && matrix.laravel == '12.*'
+        if: matrix.php == '8.5' && matrix.laravel == '13.*'
         run: composer test:format
 
       - name: Larastan ⚗️
-        if: matrix.php == '8.5' && matrix.laravel == '12.*'
+        if: matrix.php == '8.5' && matrix.laravel == '13.*'
         run: composer test:types
 
       - name: Lint ⚙️
-        if: matrix.php == '8.5' && matrix.laravel == '12.*'
+        if: matrix.php == '8.5' && matrix.laravel == '13.*'
         run: composer test:lint
 
       - name: Type Coverage 🎯
-        if: matrix.php == '8.5' && matrix.laravel == '12.*'
+        if: matrix.php == '8.5' && matrix.laravel == '13.*'
         run: composer test:type-coverage
 
       - name: Pest Tests 👨🏻‍🔬
