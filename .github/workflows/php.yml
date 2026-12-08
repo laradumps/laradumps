@@ -22,6 +22,9 @@ jobs:
             testbench: 11.*
           - laravel: 12.*
             testbench: 10.*
+        exclude:
+          - php: 8.6
+            laravel: 12.*
 
     name: "PHP: ${{ matrix.php }} / Laravel: ${{ matrix.laravel }}"
     steps:

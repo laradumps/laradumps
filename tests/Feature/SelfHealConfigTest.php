@@ -14,8 +14,6 @@ function withTempLaradumpsConfig(array $content, callable $fn): void
     $ref = new ReflectionClass(Config::class);
     $path = $ref->getProperty('configFilePath');
     $cache = $ref->getProperty('cachedContent');
-    $path->setAccessible(true);
-    $cache->setAccessible(true);
 
     $origPath = $path->isInitialized() ? $path->getValue() : null;
     $origCache = $cache->getValue();
