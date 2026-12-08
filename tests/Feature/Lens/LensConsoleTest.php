@@ -22,5 +22,8 @@ it('does not record framework and package housekeeping commands, but records the
     ['optimize:clear', false],
     ['ds:init', false],
     ['lens:queries', false],
+    ['migrate', false],
+    ['migrate:fresh', false],
+    ['db:seed', false],
     ['app:sync', true],
 ]);

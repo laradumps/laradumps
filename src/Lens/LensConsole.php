@@ -42,7 +42,7 @@ final class LensConsole
 
         $command = $event->command;
 
-        if ($command === '' || in_array($command, self::SKIP, true) || str_starts_with($command, 'ds:') || str_starts_with($command, 'lens:') || str_starts_with($command, 'laradumps:') || Lens::recording()) {
+        if ($command === '' || $command === 'migrate' || in_array($command, self::SKIP, true) || preg_match('/^(ds|lens|laradumps|migrate|db):/', $command) === 1 || Lens::recording()) {
             return;
         }
 

@@ -10,7 +10,7 @@ final class LensJobs
 {
     public const string PAYLOAD_KEY = 'laradumps_lens';
 
-    /** @var null|array{uuid: ?string, request: ?string, backend: bool, record: string, name: string, queue: ?string} */
+    /** @var null|array{uuid: ?string, request: string, backend: bool, record: string, name: string, queue: ?string} */
     private static ?array $capture = null;
 
     public static function register(): void
@@ -77,7 +77,7 @@ final class LensJobs
         [$requestId, $muted, $backend] = self::tagOf($payload[self::PAYLOAD_KEY] ?? null);
 
         if ($requestId === null) {
-            return self::startUnattachedJob($event, $payload, $status, $uuid);
+            return false;
         }
 
         return self::recordTaggedJob($event, $payload, $status, $uuid, $requestId, $muted, $backend);
@@ -90,19 +90,6 @@ final class LensJobs
         }
 
         self::finish($status, $event);
-
-        return true;
-    }
-
-    /** @param array<string, mixed> $payload */
-    private static function startUnattachedJob(object $event, array $payload, string $status, ?string $uuid): bool
-    {
-        if ($status !== 'Processing' || ! app()->runningInConsole() || app()->runningUnitTests()) {
-            return false;
-        }
-
-        self::$capture = self::captureOf($event, $payload, $uuid, null, false);
-        Lens::begin(self::$capture['record']);
 
         return true;
     }
@@ -137,9 +124,9 @@ final class LensJobs
 
     /**
      * @param  array<string, mixed>  $payload
-     * @return array{uuid: ?string, request: ?string, backend: bool, record: string, name: string, queue: ?string}
+     * @return array{uuid: ?string, request: string, backend: bool, record: string, name: string, queue: ?string}
      */
-    private static function captureOf(object $event, array $payload, ?string $uuid, ?string $requestId, bool $backend): array
+    private static function captureOf(object $event, array $payload, ?string $uuid, string $requestId, bool $backend): array
     {
         return [
             'uuid' => $uuid,
@@ -177,17 +164,15 @@ final class LensJobs
             'dropped' => $pending['dropped'],
         ];
 
-        if ($capture['request'] !== null) {
-            LensStore::appendJob($capture['request'], [
-                'job_id' => $capture['uuid'],
-                'status' => $status,
-                'at' => microtime(true),
-                'exception' => $record['exception'],
-                'record_id' => $capture['record'],
-            ], $capture['backend'] ? null : array_diff_key($record, ['exception' => true]));
-        }
+        LensStore::appendJob($capture['request'], [
+            'job_id' => $capture['uuid'],
+            'status' => $status,
+            'at' => microtime(true),
+            'exception' => $record['exception'],
+            'record_id' => $capture['record'],
+        ], $capture['backend'] ? null : array_diff_key($record, ['exception' => true]));
 
-        if ($capture['request'] === null || $capture['backend']) {
+        if ($capture['backend']) {
             LensStore::appendBackend($record + ['summary' => $pending['summary']]);
         }
     }
