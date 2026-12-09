@@ -2,8 +2,11 @@
 
 use Brain\Actions\Events\{Processed, Processing};
 use LaraDumps\LaraDumps\Lens\Lens;
+use LaraDumps\LaraDumps\Observers\BrainObserver;
 
 require_once __DIR__.'/../../Fixtures/Brain/Processing.php';
+
+beforeEach(fn () => app(BrainObserver::class)->register());
 
 afterEach(fn () => Lens::end());
 

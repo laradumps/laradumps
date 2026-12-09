@@ -5,6 +5,7 @@ use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Config as LaravelConfig;
 use LaraDumps\LaraDumps\LaraDumpsServiceProvider;
 use LaraDumps\LaraDumps\Lens\{Lens, LensMiddleware, LensStore};
+use LaraDumps\LaraDumps\Lens\LensPlugins;
 use Symfony\Component\HttpFoundation\{Cookie, JsonResponse, RedirectResponse, StreamedResponse};
 
 beforeEach(function () {
@@ -295,6 +296,7 @@ it('signs the page token for this browser and keeps its browser cookie', functio
 });
 
 it('adds the Livewire plugin only to Livewire pages and only with lens.observers.livewire on', function () {
+    LensPlugins::detectUsing(fn () => true);
     $page = fn (string $body) => fn () => new Response('<html><head></head><body>'.$body.'</body></html>', 200, ['Content-Type' => 'text/html']);
     $render = function (string $body) use ($page) {
         $content = (new LensMiddleware())->handle(Request::create('http://localhost/test', 'GET'), $page($body))->getContent();

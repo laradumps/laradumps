@@ -4,6 +4,7 @@ namespace LaraDumps\LaraDumps\Observers;
 
 use Illuminate\Support\Facades\Event;
 use LaraDumps\LaraDumps\LaraDumps;
+use LaraDumps\LaraDumps\Lens\LensPlugins;
 use LaraDumps\LaraDumps\Payloads\BrainPayload;
 use LaraDumps\LaraDumpsCore\Actions\WireEncoder;
 use LaraDumps\LaraDumpsCore\Payloads\Payload;
@@ -17,8 +18,26 @@ class BrainObserver extends BaseObserver
     /** @var array<string, string> */
     private array $standaloneRuns = [];
 
+    private bool $registered = false;
+
+    public function enable(?string $label = ''): void
+    {
+        parent::enable($label);
+        $this->register();
+    }
+
     public function register(): void
     {
+        if ($this->registered) {
+            return;
+        }
+
+        if (! LensPlugins::isDetected('brain') && ! class_exists('Brain\\Workflows\\Events\\Processing') && ! class_exists('Brain\\Actions\\Events\\Processing')) {
+            return;
+        }
+
+        $this->registered = true;
+
         Event::listen([
             'Brain\\Workflows\\Events\\*',
             'Brain\\Actions\\Events\\*',

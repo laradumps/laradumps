@@ -13,7 +13,7 @@ it('parses the config yaml base file: every observer with settings carries them'
         ->and($observers['jobs'])->toBeFalse()
         ->and($observers['mail'])->toBeFalse()
         ->and($observers['queries'])->toBeFalse()
-        ->and($observers['brain'])->toBeFalse()
+        ->and($observers['brain'])->toBeTrue()
         ->and($observers['http'])->toBeFalse()
         ->and($observers)->not->toHaveKey('slow_queries')
         ->and($observers['logs'])->toMatchArray(['enabled' => true, 'info' => true, 'boost_info' => false])
@@ -30,7 +30,7 @@ it('parses the config yaml base file: every observer with settings carries them'
                 'cache' => false,
                 'commands' => false,
                 'scheduled_commands' => false,
-                'livewire' => false,
+                'livewire' => true,
                 'eloquent' => false,
                 'events' => false,
                 'views' => false,

@@ -47,7 +47,7 @@ it('migrates a v1 config, keeps a backup and backfills missing keys using the re
 
         $written = Yaml::parseFile($file);
 
-        expect($written['version'])->toBe(3)
+        expect($written['version'])->toBe(4)
             ->and($written)->not->toHaveKey('observers')
             ->and($written)->toHaveKeys(['project', 'ui', 'xdebug', 'lens'])
             ->and($written['ui'])->toHaveKey('color_in_screen')
@@ -58,7 +58,7 @@ it('migrates a v1 config, keeps a backup and backfills missing keys using the re
                 'cache' => false,
                 'commands' => false,
                 'scheduled_commands' => false,
-                'livewire' => false,
+                'livewire' => true,
                 'eloquent' => false,
                 'events' => false,
                 'views' => false,

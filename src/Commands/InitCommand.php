@@ -63,6 +63,19 @@ class InitCommand extends Command
         }
 
         $this->components->info('Check out our documentation at <comment>https://laradumps.dev/</comment>');
+        $this->offerLensInstall();
+    }
 
+    private function offerLensInstall(): void
+    {
+        if (! $this->getLaravel()->runningUnitTests() && $this->input->isInteractive() && ! (bool) $this->option('no-interaction') && function_exists('stream_isatty') && @stream_isatty(STDIN)) {
+            if ($this->confirm('Configure Lens plugins now (php artisan lens:install)?', true)) {
+                $this->call('lens:install');
+            }
+
+            return;
+        }
+
+        $this->components->info('Run <comment>php artisan lens:install</comment> to configure Lens plugins.');
     }
 }

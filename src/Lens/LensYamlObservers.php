@@ -28,16 +28,24 @@ final class LensYamlObservers
     public static function update(mixed $observer, mixed $enabled): ?string
     {
         $flag = filter_var($enabled, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
-        if (! is_string($observer) || ! in_array($observer, self::KEYS, true) || $flag === null) {
+        if (! is_string($observer) || $flag === null) {
             return 'Invalid observer update.';
         }
 
-        if (! Config::exists()) {
-            return 'laradumps.yaml not found.';
+        if (LensPlugins::get($observer) instanceof LensPlugin) {
+            return LensPlugins::setEnabled($observer, $flag);
         }
 
-        Config::set('lens.observers.'.$observer, $flag);
+        if (in_array($observer, self::KEYS, true)) {
+            if (! Config::exists()) {
+                return 'laradumps.yaml not found.';
+            }
 
-        return null;
+            Config::set('lens.observers.'.$observer, $flag);
+
+            return null;
+        }
+
+        return 'Invalid observer update.';
     }
 }

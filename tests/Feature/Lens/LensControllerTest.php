@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Config as LaravelConfig;
 use LaraDumps\LaraDumps\LaraDumpsServiceProvider;
 use LaraDumps\LaraDumps\Lens\{Lens, LensHistory, LensStore};
+use LaraDumps\LaraDumps\Lens\LensPlugins;
 use LaraDumps\LaraDumpsCore\Actions\Config;
 
 beforeEach(function () {
@@ -128,6 +129,7 @@ it('returns backend records after a cursor, light without payloads, and loads th
 });
 
 it('tells the first page read whether lens.observers.livewire is on, so the panel can hide the tab', function () {
+    LensPlugins::detectUsing(fn () => true);
     $page = bin2hex(random_bytes(16));
     $token = Lens::token($page, LENS_BROWSER);
     LensStore::append($page, ['id' => '0123456789abcdef', 'payloads' => []]);
@@ -141,6 +143,8 @@ it('tells the first page read whether lens.observers.livewire is on, so the pane
     expect($on['livewire'])->toBeTrue()
         ->and($off['livewire'])->toBeFalse()
         ->and($later)->not->toHaveKey('livewire')
+        ->and($later)->not->toHaveKey('plugins')
+        ->and(array_column($on['plugins'], 'id'))->toContain('brain', 'livewire')
         ->and($on['slow_query_ms'])->toBe(100)
         ->and($later['slow_query_ms'])->toBe(100);
 });
@@ -328,10 +332,11 @@ it('reports config_diff on first page read and syncs laradumps.yaml on POST sync
 });
 
 it('returns lens observer states and updates laradumps.yaml on POST observers', function () {
+    LensPlugins::detectUsing(fn () => true);
     $dir = sys_get_temp_dir().'/ld_lens_ctrl_obs_'.bin2hex(random_bytes(4));
     mkdir($dir);
     $file = $dir.'/laradumps.yaml';
-    file_put_contents($file, "version: 3\napp:\n  in_testing: true\nlens:\n  enabled: true\n  observers:\n    cache: false\n    livewire: false\n");
+    file_put_contents($file, "version: 4\napp:\n  in_testing: true\nlens:\n  enabled: true\n  observers:\n    cache: false\n    livewire: false\n");
 
     $ref = new ReflectionClass(Config::class);
     $pathProp = $ref->getProperty('configFilePath');

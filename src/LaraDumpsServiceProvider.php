@@ -9,8 +9,9 @@ use Illuminate\Routing\Events\{PreparingResponse, ResponsePrepared, RouteMatched
 use Illuminate\Support\Facades\{App, Blade, Event, Route};
 use Illuminate\Support\ServiceProvider;
 use LaraDumps\LaraDumps\Actions\DefaultConfig;
-use LaraDumps\LaraDumps\Commands\{CheckCommand, InitCommand, LensCompareCommand, LensQueriesCommand, LensRequestsCommand};
-use LaraDumps\LaraDumps\Lens\{Lens, LensConsole, LensController, LensGuard, LensJobs, LensMiddleware};
+use LaraDumps\LaraDumps\Commands\{CheckCommand, InitCommand, LensCompareCommand, LensInstallCommand, LensQueriesCommand, LensRequestsCommand};
+use LaraDumps\LaraDumps\Lens\{Lens, LensConsole, LensController, LensGuard, LensJobs, LensMiddleware, LensPlugins};
+use LaraDumps\LaraDumps\Lens\Plugins\{BrainPlugin, LivewirePlugin};
 use LaraDumps\LaraDumps\Middleware\ProfileMiddleware;
 use LaraDumps\LaraDumps\Observers\{BrainObserver,
     CacheObserver,
@@ -54,9 +55,11 @@ class LaraDumpsServiceProvider extends ServiceProvider
 
         $this->bootObservers();
 
+        $this->bootPlugins();
+
         $this->bootLens();
 
-        $this->commands([InitCommand::class, CheckCommand::class, LensRequestsCommand::class, LensQueriesCommand::class, LensCompareCommand::class]);
+        $this->commands([InitCommand::class, CheckCommand::class, LensRequestsCommand::class, LensQueriesCommand::class, LensCompareCommand::class, LensInstallCommand::class]);
 
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'laradumps');
     }
@@ -127,7 +130,6 @@ class LaraDumpsServiceProvider extends ServiceProvider
         app(QueryObserver::class)->register();
         app(MailObserver::class)->register();
         app(DumpObserver::class)->register();
-        app(BrainObserver::class)->register();
         app(ProfileObserver::class)->register();
         app(HydrationObserver::class)->register();
         app(EventObserver::class)->register();
@@ -186,6 +188,13 @@ class LaraDumpsServiceProvider extends ServiceProvider
         }
 
         $this->registerLensRoutes();
+    }
+
+    private function bootPlugins(): void
+    {
+        Lens::plugin(new BrainPlugin());
+        Lens::plugin(new LivewirePlugin());
+        LensPlugins::boot();
     }
 
     private function listenLensPhases(): void

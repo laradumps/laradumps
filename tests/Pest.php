@@ -1,12 +1,15 @@
 <?php
 
 use Dotenv\Dotenv;
-use LaraDumps\LaraDumps\Lens\Lens;
+use LaraDumps\LaraDumps\Lens\{Lens, LensPlugins};
 use LaraDumps\LaraDumps\Tests\TestCase;
 use LaraDumps\LaraDumpsCore\Actions\Config;
 
 uses(TestCase::class)->in('Feature');
-uses()->afterEach(fn () => Lens::discard())->in('Feature');
+uses()->afterEach(function () {
+    Lens::discard();
+    LensPlugins::detectUsing(null);
+})->in('Feature');
 
 const LENS_BROWSER = '0123456789abcdef0123456789abcdef';
 
@@ -18,7 +21,7 @@ spl_autoload_register(function (string $class): void {
     if (str_starts_with($class, $prefix) && is_file($file)) {
         require_once $file;
     }
-});
+}, prepend: true);
 
 function laravel_path($path = ''): string
 {
@@ -47,7 +50,7 @@ function withLensYaml(string $lensObservers, Closure $test): mixed
     $dir = sys_get_temp_dir().'/ld_lens_yaml_'.bin2hex(random_bytes(4));
     mkdir($dir);
     $file = $dir.'/laradumps.yaml';
-    file_put_contents($file, "version: 3\napp:\n  in_testing: true\nlens:\n  enabled: true\n  observers:\n{$lensObservers}\n");
+    file_put_contents($file, "version: 4\napp:\n  in_testing: true\nlens:\n  enabled: true\n  observers:\n{$lensObservers}\n");
 
     $ref = new ReflectionClass(Config::class);
     $pathProp = $ref->getProperty('configFilePath');

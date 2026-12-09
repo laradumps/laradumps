@@ -145,7 +145,8 @@ final class LensController
         $data['slow_query_ms'] = is_numeric($slowQueryMs) && $slowQueryMs > 0 ? (int) $slowQueryMs : 100;
 
         if (! $isDelta) {
-            $data['livewire'] = Config::lensObserver('livewire');
+            $data['livewire'] = LensPlugins::isActive('livewire');
+            $data['plugins'] = LensPluginCatalog::state();
             $data['observers'] = LensYamlObservers::state();
             $data['config_diff'] = Config::pendingSync();
         }
@@ -206,7 +207,8 @@ final class LensController
         return $this->json($request, [
             'ok' => true,
             'observers' => LensYamlObservers::state(),
-            'livewire' => Config::lensObserver('livewire'),
+            'livewire' => LensPlugins::isActive('livewire'),
+            'plugins' => LensPluginCatalog::state(),
         ]);
     }
 

@@ -6,7 +6,6 @@ namespace LaraDumps\LaraDumps\Lens;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Log, Vite};
-use LaraDumps\LaraDumpsCore\Actions\Config;
 use Symfony\Component\HttpFoundation\{BinaryFileResponse, JsonResponse, RedirectResponse, Response as SymfonyResponse, StreamedResponse};
 
 final class LensHtmlInjector
@@ -181,8 +180,10 @@ final class LensHtmlInjector
             .' data-app="'.$appHash.'"'
             .' data-summary=\''.$summaryJson.'\'></script>';
 
-        if (! $paused && Config::lensObserver('livewire') && str_contains($html, 'wire:snapshot="')) {
-            $script .= '<script src="'.htmlspecialchars(url('/_laradumps/lens/livewire.js').'?v='.Lens::assetHash('livewire.js'), ENT_QUOTES).'" async'.$nonceAttr.'></script>';
+        if (! $paused) {
+            foreach (LensPlugins::clientScriptsForHtml($html) as $asset) {
+                $script .= '<script src="'.htmlspecialchars(url('/_laradumps/lens/'.$asset).'?v='.Lens::assetHash($asset), ENT_QUOTES).'" async'.$nonceAttr.'></script>';
+            }
         }
 
         return $script;

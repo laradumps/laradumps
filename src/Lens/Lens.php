@@ -8,6 +8,8 @@ use LaraDumps\LaraDumpsCore\Actions\Config;
 
 final class Lens
 {
+    public const int API_VERSION = 1;
+
     public const string PAUSE_COOKIE = 'laradumps_lens_off';
 
     public const string MUTE_COOKIE = 'laradumps_lens_mute';
@@ -589,5 +591,21 @@ final class Lens
         }
 
         return $payloads;
+    }
+
+    /** @api */
+    public static function plugin(LensPlugin $plugin): void
+    {
+        LensPlugins::register($plugin);
+    }
+
+    /**
+     * @api
+     *
+     * @return array<string, LensPlugin>
+     */
+    public static function plugins(): array
+    {
+        return LensPlugins::all();
     }
 }
