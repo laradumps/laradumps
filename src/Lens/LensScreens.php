@@ -4,23 +4,48 @@ declare(strict_types=1);
 
 namespace LaraDumps\LaraDumps\Lens;
 
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+
 final class LensScreens
 {
     /** @var array<string, LensScreen> */
     private static array $screens = [];
 
-    /** @var array<string, LensScreenAdapter|\Closure(LensScreen): void|class-string<LensScreenAdapter>> */
+    /** @var array<string, LensScreenAdapter|\Closure(LensScreen, ?Request, ?Response): void|class-string<LensScreenAdapter>> */
     private static array $adapters = [];
 
     private static bool $flushed = false;
 
     private static bool $viewsVendor = false;
 
+    private static ?Request $request = null;
+
+    private static ?Response $response = null;
+
     public static function resetRequest(): void
     {
         self::$screens = [];
         self::$flushed = false;
         self::$viewsVendor = false;
+        self::$request = null;
+        self::$response = null;
+    }
+
+    public static function respond(Request $request, mixed $response): void
+    {
+        self::$request = $request;
+        self::$response = $response instanceof Response ? $response : null;
+    }
+
+    public static function request(): ?Request
+    {
+        return self::$request;
+    }
+
+    public static function response(): ?Response
+    {
+        return self::$response;
     }
 
     public static function setViewsVendor(bool $on): void
@@ -53,7 +78,7 @@ final class LensScreens
         return $screen;
     }
 
-    /** @param LensScreenAdapter|\Closure(LensScreen): void|class-string<LensScreenAdapter> $adapter */
+    /** @param LensScreenAdapter|\Closure(LensScreen, ?Request, ?Response): void|class-string<LensScreenAdapter> $adapter */
     public static function extend(string $id, LensScreenAdapter|\Closure|string $adapter): void
     {
         $clean = preg_replace('/[^a-zA-Z0-9_-]/', '', $id);
@@ -100,7 +125,7 @@ final class LensScreens
         return $payloads;
     }
 
-    /** @param LensScreenAdapter|\Closure(LensScreen): void|class-string<LensScreenAdapter> $adapter */
+    /** @param LensScreenAdapter|\Closure(LensScreen, ?Request, ?Response): void|class-string<LensScreenAdapter> $adapter */
     private static function runAdapter(string $id, LensScreenAdapter|\Closure|string $adapter): void
     {
         try {
@@ -110,7 +135,7 @@ final class LensScreens
                 if ($instance instanceof LensScreenAdapter) {
                     $instance->build($screen);
                 } elseif ($instance instanceof \Closure) {
-                    $instance($screen);
+                    $instance($screen, self::$request, self::$response);
                 }
             });
         } catch (\Throwable) {

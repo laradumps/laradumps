@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace LaraDumps\LaraDumps\Lens;
 
+use Illuminate\Http\Request;
 use LaraDumps\LaraDumpsCore\Actions\Config;
+use Symfony\Component\HttpFoundation\Response;
 
 final class Lens
 {
@@ -18,7 +20,7 @@ final class Lens
 
     public const string BROWSER_COOKIE = 'laradumps_lens_browser';
 
-    public const array TABS = ['dumps', 'queries', 'livewire', 'logs', 'jobs', 'mail', 'brain', 'http', 'cache', 'artisan', 'auth'];
+    public const array TABS = ['dumps', 'queries', 'livewire', 'inertia', 'logs', 'jobs', 'mail', 'brain', 'http', 'cache', 'artisan', 'auth'];
 
     public const int MAX_PAYLOADS = 50;
 
@@ -165,7 +167,7 @@ final class Lens
         }
     }
 
-    /** @param LensScreenAdapter|\Closure(LensScreen): void|class-string<LensScreenAdapter> $adapter */
+    /** @param LensScreenAdapter|\Closure(LensScreen, ?Request, ?Response): void|class-string<LensScreenAdapter> $adapter */
     public static function extend(string $id, LensScreenAdapter|\Closure|string $adapter): void
     {
         LensScreens::extend($id, $adapter);

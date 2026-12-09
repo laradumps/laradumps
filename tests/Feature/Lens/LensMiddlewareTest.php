@@ -315,6 +315,27 @@ it('adds the Livewire plugin only to Livewire pages and only with lens.observers
         ->and($off)->toContain('/_laradumps/lens/loader.js');
 });
 
+it('adds the Inertia plugin only to Inertia pages, on by default and off with lens.observers.inertia false', function () {
+    LensPlugins::detectUsing(fn () => true);
+    $render = function (string $body): string {
+        $page = fn () => new Response('<html><head></head><body>'.$body.'</body></html>', 200, ['Content-Type' => 'text/html']);
+        $content = (new LensMiddleware())->handle(Request::create('http://localhost/test', 'GET'), $page)->getContent();
+        Lens::end();
+
+        return $content;
+    };
+    $attribute = '<div id="app" data-page="{&quot;component&quot;:&quot;Home&quot;}"></div>';
+    $script = '<script data-page="app" type="application/json">{"component":"Home","props":{}}</script><div id="app"></div>';
+
+    [$absent, $tag, $plain] = withLensYaml('    livewire: true', fn () => [$render($attribute), $render($script), $render('<p>plain</p>')]);
+    $off = withLensYaml('    inertia: false', fn () => $render($attribute));
+
+    expect($absent)->toMatch('#<script src="[^"]*/_laradumps/lens/inertia\.js\?v=[^"]+" defer>#')
+        ->and($tag)->toContain('/_laradumps/lens/inertia.js?v=')
+        ->and($plain)->not->toContain('inertia.js')
+        ->and($off)->not->toContain('inertia.js');
+});
+
 it('differentiates ajax (xhr), fetch, api, and asset requests in kindOf', function () {
     $middleware = new LensMiddleware();
 
@@ -404,4 +425,34 @@ it('sets Server-Timing with full time since app start when the response does not
         Lens::setAppStart(null);
         Lens::markOctane(false);
     }
+});
+
+it('gives screen adapters the request and the response', function () {
+    $seen = [];
+    Lens::extend('ctx', function ($screen, $request, $response) use (&$seen) {
+        $seen[] = [$request?->getPathInfo(), $response?->getStatusCode(), $screen->request() === $request, $screen->response() === $response];
+        $screen->kv(['A' => 1]);
+    });
+
+    try {
+        $middleware = new LensMiddleware();
+        $html = Request::create('http://localhost/page', 'GET');
+        $middleware->handle($html, fn () => new Response('<html><body></body></html>', 200, ['Content-Type' => 'text/html']));
+        Lens::end();
+
+        $json = Request::create('http://localhost/api', 'GET');
+        $middleware->handle($json, fn () => new JsonResponse(['ok' => true], 201));
+        Lens::end();
+
+        Lens::begin('req_console');
+        Lens::end();
+    } finally {
+        Lens::resetAdapters();
+    }
+
+    expect($seen)->toBe([
+        ['/page', 200, true, true],
+        ['/api', 201, true, true],
+        [null, null, true, true],
+    ]);
 });

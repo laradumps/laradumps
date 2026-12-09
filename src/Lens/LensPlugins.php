@@ -16,6 +16,9 @@ final class LensPlugins
     /** @var null|Closure(list<string>, ?LensPlugin): bool */
     private static ?Closure $detectOverride = null;
 
+    /** @var list<string> */
+    public const array OFFICIAL = ['brain', 'livewire', 'inertia'];
+
     /** @var array<string, int> */
     private static array $booted = [];
 
@@ -163,6 +166,9 @@ final class LensPlugins
     public static function isEnabled(LensPlugin|string $plugin): bool
     {
         $id = self::resolveId($plugin);
+        if (in_array($id, self::OFFICIAL, true) && Config::get(self::configKey($id)) === null) {
+            return true;
+        }
 
         return $id === 'brain' ? Config::observer('brain') : Config::lensObserver($id);
     }

@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\{Artisan, Event};
 use LaraDumps\LaraDumps\Commands\LensInstallCommand;
 use LaraDumps\LaraDumps\LaraDumpsServiceProvider;
 use LaraDumps\LaraDumps\Lens\{Lens, LensMiddleware, LensPlugin, LensPluginCatalog, LensPlugins, LensVersionedPlugin};
-use LaraDumps\LaraDumps\Lens\Plugins\{BrainPlugin, LivewirePlugin};
+use LaraDumps\LaraDumps\Lens\Plugins\{BrainPlugin, InertiaPlugin, LivewirePlugin};
 use LaraDumps\LaraDumps\Observers\BrainObserver;
 use LaraDumps\LaraDumpsCore\Actions\Config;
 use Orchestra\Testbench\Foundation\Application;
@@ -22,7 +22,9 @@ afterEach(function () {
 it('registers official Brain and Livewire plugins through Lens::plugin', function () {
     $plugins = Lens::plugins();
 
-    expect($plugins)->toHaveKeys(['brain', 'livewire'])
+    expect($plugins)->toHaveKeys(['brain', 'livewire', 'inertia'])
+        ->and($plugins['inertia'])->toBeInstanceOf(InertiaPlugin::class)
+        ->and($plugins['inertia']->detects())->toBe(['inertiajs/inertia-laravel'])
         ->and($plugins['brain'])->toBeInstanceOf(BrainPlugin::class)
         ->and($plugins['livewire'])->toBeInstanceOf(LivewirePlugin::class)
         ->and($plugins['brain']->detects())->toBe(['r2luna/brain'])
@@ -85,6 +87,7 @@ it('skips registering Brain listener when Brain is absent or disabled', function
         LensPlugins::reset();
         Lens::plugin(new BrainPlugin());
         Lens::plugin(new LivewirePlugin());
+        Lens::plugin(new InertiaPlugin());
         LensPlugins::boot();
     }
 });
@@ -155,6 +158,7 @@ it('skips incompatible third-party plugins with an API version notice', function
         LensPlugins::reset();
         Lens::plugin(new BrainPlugin());
         Lens::plugin(new LivewirePlugin());
+        Lens::plugin(new InertiaPlugin());
         LensPlugins::boot();
     }
 });
@@ -179,7 +183,7 @@ it('lists plugins as JSON and writes selections via php artisan lens:install', f
         $decoded = json_decode(Artisan::output(), true);
 
         expect($decoded['api_version'])->toBe(Lens::API_VERSION)
-            ->and(array_column($decoded['plugins'], 'id'))->toBe(['brain', 'livewire']);
+            ->and(array_column($decoded['plugins'], 'id'))->toBe(['brain', 'livewire', 'inertia']);
 
         Artisan::call('lens:install', ['--plugins' => 'livewire', '--no-interaction' => true]);
 
@@ -243,5 +247,20 @@ it('boots a plugin registered after LaraDumps has booted', function () {
     LensPlugins::reset();
     Lens::plugin(new BrainPlugin());
     Lens::plugin(new LivewirePlugin());
+    Lens::plugin(new InertiaPlugin());
     LensPlugins::boot();
+});
+
+it('reads an official plugin as on when its key is missing and keeps third-party plugins off', function () {
+    LensPlugins::detectUsing(fn () => true);
+
+    [$inertia, $livewireOff, $thirdParty] = withLensYaml('    livewire: false', fn () => [
+        LensPlugins::isEnabled('inertia'),
+        LensPlugins::isEnabled('livewire'),
+        LensPlugins::isEnabled('acme'),
+    ]);
+
+    expect($inertia)->toBeTrue()
+        ->and($livewireOff)->toBeFalse()
+        ->and($thirdParty)->toBeFalse();
 });

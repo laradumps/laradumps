@@ -100,6 +100,7 @@ class LensMiddleware
         $lensPost = hrtime(true);
 
         try {
+            LensScreens::respond($request, $response);
             if ($response instanceof SymfonyResponse) {
                 $response->headers->set('X-LaraDumps-Request', $requestId);
             }

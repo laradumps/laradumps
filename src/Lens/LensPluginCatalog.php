@@ -72,7 +72,7 @@ final class LensPluginCatalog
 
     private static function isOfficial(string $id): bool
     {
-        return in_array($id, ['brain', 'livewire'], true);
+        return in_array($id, LensPlugins::OFFICIAL, true);
     }
 
     private static function isPackageInstalled(string $package): bool
@@ -89,6 +89,7 @@ final class LensPluginCatalog
         return match ($id) {
             'brain' => 'Workflows, actions & tasks from r2luna/brain',
             'livewire' => 'Component state & updates (reload page after turning on)',
+            'inertia' => 'Page visits, props & validation errors (reload page after turning on)',
             default => 'Custom Lens plugin',
         };
     }

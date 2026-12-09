@@ -2,6 +2,9 @@
 
 namespace LaraDumps\LaraDumps\Lens;
 
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+
 final class LensScreen
 {
     /** @var list<array<string, mixed>> */
@@ -19,6 +22,18 @@ final class LensScreen
         if ($this->label === '') {
             $this->label = ucfirst(str_replace(['_', '-'], ' ', $this->id));
         }
+    }
+
+    /** @api */
+    public function request(): ?Request
+    {
+        return LensScreens::request();
+    }
+
+    /** @api */
+    public function response(): ?Response
+    {
+        return LensScreens::response();
     }
 
     /** @api */

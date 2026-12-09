@@ -31,6 +31,7 @@ it('parses the config yaml base file: every observer with settings carries them'
                 'commands' => false,
                 'scheduled_commands' => false,
                 'livewire' => true,
+                'inertia' => true,
                 'eloquent' => false,
                 'events' => false,
                 'views' => false,

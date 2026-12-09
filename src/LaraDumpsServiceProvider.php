@@ -11,7 +11,7 @@ use Illuminate\Support\ServiceProvider;
 use LaraDumps\LaraDumps\Actions\DefaultConfig;
 use LaraDumps\LaraDumps\Commands\{CheckCommand, InitCommand, LensCompareCommand, LensInstallCommand, LensQueriesCommand, LensRequestsCommand};
 use LaraDumps\LaraDumps\Lens\{Lens, LensConsole, LensController, LensGuard, LensJobs, LensMiddleware, LensPlugins};
-use LaraDumps\LaraDumps\Lens\Plugins\{BrainPlugin, LivewirePlugin};
+use LaraDumps\LaraDumps\Lens\Plugins\{BrainPlugin, InertiaPlugin, LivewirePlugin};
 use LaraDumps\LaraDumps\Middleware\ProfileMiddleware;
 use LaraDumps\LaraDumps\Observers\{BrainObserver,
     CacheObserver,
@@ -194,6 +194,7 @@ class LaraDumpsServiceProvider extends ServiceProvider
     {
         Lens::plugin(new BrainPlugin());
         Lens::plugin(new LivewirePlugin());
+        Lens::plugin(new InertiaPlugin());
         $this->app->booted(static fn () => LensPlugins::boot());
     }
 

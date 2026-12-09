@@ -50,6 +50,7 @@ lens:
     commands: false
     scheduled_commands: false
     livewire: true
+    inertia: true
     eloquent: false
     events: false
     views: false

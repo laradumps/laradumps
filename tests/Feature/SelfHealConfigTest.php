@@ -59,6 +59,7 @@ it('migrates a v1 config, keeps a backup and backfills missing keys using the re
                 'commands' => false,
                 'scheduled_commands' => false,
                 'livewire' => true,
+                'inertia' => true,
                 'eloquent' => false,
                 'events' => false,
                 'views' => false,

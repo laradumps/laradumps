@@ -10,7 +10,7 @@ final class LensYamlObservers
 {
     /** @var list<string> */
     public const array KEYS = [
-        'gate', 'cache', 'commands', 'scheduled_commands', 'livewire',
+        'gate', 'cache', 'commands', 'scheduled_commands', 'livewire', 'inertia',
         'eloquent', 'events', 'views', 'notifications', 'request',
     ];
 
@@ -19,7 +19,7 @@ final class LensYamlObservers
     {
         $state = [];
         foreach (self::KEYS as $key) {
-            $state[$key] = Config::lensObserver($key);
+            $state[$key] = in_array($key, LensPlugins::OFFICIAL, true) ? LensPlugins::isEnabled($key) : Config::lensObserver($key);
         }
 
         return $state;

@@ -182,7 +182,7 @@ final class LensHtmlInjector
 
         if (! $paused) {
             foreach (LensPlugins::clientScriptsForHtml($html) as $asset) {
-                $script .= '<script src="'.htmlspecialchars(url('/_laradumps/lens/'.$asset).'?v='.Lens::assetHash($asset), ENT_QUOTES).'" async'.$nonceAttr.'></script>';
+                $script .= '<script src="'.htmlspecialchars(url('/_laradumps/lens/'.$asset).'?v='.Lens::assetHash($asset), ENT_QUOTES).'" defer'.$nonceAttr.'></script>';
             }
         }
 
