@@ -4,10 +4,12 @@ use Illuminate\Events\Dispatcher;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Artisan, Event};
 use LaraDumps\LaraDumps\Commands\LensInstallCommand;
+use LaraDumps\LaraDumps\LaraDumpsServiceProvider;
 use LaraDumps\LaraDumps\Lens\{Lens, LensMiddleware, LensPlugin, LensPluginCatalog, LensPlugins, LensVersionedPlugin};
 use LaraDumps\LaraDumps\Lens\Plugins\{BrainPlugin, LivewirePlugin};
 use LaraDumps\LaraDumps\Observers\BrainObserver;
 use LaraDumps\LaraDumpsCore\Actions\Config;
+use Orchestra\Testbench\Foundation\Application;
 use Symfony\Component\HttpFoundation\Response;
 
 afterEach(function () {
@@ -196,4 +198,50 @@ it('lists plugins as JSON and writes selections via php artisan lens:install', f
         @unlink($file);
         @rmdir($dir);
     }
+});
+
+it('boots a plugin registered after LaraDumps has booted', function () {
+    $booted = new ArrayObject();
+    $plugin = new class($booted) implements LensPlugin
+    {
+        public function __construct(private ArrayObject $booted) {}
+
+        public function id(): string
+        {
+            return 'late';
+        }
+
+        public function label(): string
+        {
+            return 'Late';
+        }
+
+        public function register(): void
+        {
+            $this->booted->append('late');
+        }
+
+        public function detects(): array
+        {
+            return [];
+        }
+    };
+
+    withLensYaml('    late: true', function () use ($plugin) {
+        LensPlugins::reset();
+        Application::create(
+            resolvingCallback: fn ($app) => $app->booted(fn () => Lens::plugin($plugin)),
+            options: ['extra' => [
+                'dont-discover' => ['*'],
+                'providers' => [LaraDumpsServiceProvider::class],
+            ]],
+        );
+    });
+
+    expect($booted->getArrayCopy())->toBe(['late']);
+
+    LensPlugins::reset();
+    Lens::plugin(new BrainPlugin());
+    Lens::plugin(new LivewirePlugin());
+    LensPlugins::boot();
 });

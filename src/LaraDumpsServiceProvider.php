@@ -194,7 +194,7 @@ class LaraDumpsServiceProvider extends ServiceProvider
     {
         Lens::plugin(new BrainPlugin());
         Lens::plugin(new LivewirePlugin());
-        LensPlugins::boot();
+        $this->app->booted(static fn () => LensPlugins::boot());
     }
 
     private function listenLensPhases(): void
