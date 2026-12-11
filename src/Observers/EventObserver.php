@@ -13,6 +13,7 @@ class EventObserver extends BaseObserver
     private const array IGNORED_PREFIXES = [
         'Illuminate\\Database\\Events\\',
         'Illuminate\\Cache\\Events\\',
+        'Illuminate\\Redis\\Events\\',
         'Illuminate\\Log\\Events\\',
         'Illuminate\\Routing\\Events\\',
         'Illuminate\\Foundation\\Http\\Events\\',

@@ -67,7 +67,7 @@ final class LensQueryShapes
         }
 
         foreach ($shapes as $pattern => $shape) {
-            $shapes[$pattern]['n_plus_one'] = count($values[$pattern] ?? []) > 1;
+            $shapes[$pattern]['n_plus_one'] = array_filter($values[$pattern] ?? [], fn (array $sqls): bool => count($sqls) > 1) !== [];
         }
 
         foreach ($overflow as $extra) {
@@ -79,7 +79,7 @@ final class LensQueryShapes
 
     /**
      * @param  array<string, array{sql: string, count: int, ms: float, n_plus_one: bool, file: ?string, line: ?int, payload: ?string}>  $shapes
-     * @param  array<string, array<string, bool>>  $values
+     * @param  array<string, array<string, array<string, bool>>>  $values
      */
     private static function accumulatePayloadShape(mixed $payload, array &$shapes, array &$values): void
     {
@@ -97,7 +97,16 @@ final class LensQueryShapes
         $shapes[$pattern] ??= self::emptyShape($pattern, $payload);
         $shapes[$pattern]['count']++;
         $shapes[$pattern]['ms'] = round($shapes[$pattern]['ms'] + LensInspector::number($query['time'] ?? 0), 2);
-        $values[$pattern][is_string($query['sql'] ?? null) ? $query['sql'] : ''] = true;
+        $site = is_string($query['site'] ?? null) && $query['site'] !== '' ? $query['site'] : self::sourceKey($payload);
+        $values[$pattern][$site][is_string($query['sql'] ?? null) ? $query['sql'] : ''] = true;
+    }
+
+    /** @param array<mixed> $payload */
+    private static function sourceKey(array $payload): string
+    {
+        $src = is_array($payload['src'] ?? null) ? $payload['src'] : [];
+
+        return (is_string($src['file'] ?? null) ? $src['file'] : '').':'.(is_int($src['line'] ?? null) ? $src['line'] : '');
     }
 
     /**

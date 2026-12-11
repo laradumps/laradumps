@@ -125,7 +125,7 @@ final class QuerySourceResolver
     }
 
     /** @param array<string, mixed> $frame */
-    private static function normalizedFile(array $frame, bool $isWindows): ?string
+    public static function normalizedFile(array $frame, bool $isWindows): ?string
     {
         if (! isset($frame['file']) || ! is_string($frame['file'])) {
             return null;
@@ -135,7 +135,7 @@ final class QuerySourceResolver
     }
 
     /** @param list<string> $skipped */
-    private static function isSkipped(string $file, array $skipped): bool
+    public static function isSkipped(string $file, array $skipped): bool
     {
         foreach ($skipped as $path) {
             if (str_contains($file, $path)) {
@@ -174,7 +174,7 @@ final class QuerySourceResolver
     }
 
     /** @return array{base: string, vendor: string, entryPoints: list<string>, views: string} */
-    private static function sourcePaths(): array
+    public static function sourcePaths(): array
     {
         if (self::$sourcePaths !== null) {
             return self::$sourcePaths;
@@ -192,7 +192,7 @@ final class QuerySourceResolver
     }
 
     /** @return list<string> */
-    private static function skippedPaths(): array
+    public static function skippedPaths(): array
     {
         if (self::$skippedPaths !== null) {
             return self::$skippedPaths;

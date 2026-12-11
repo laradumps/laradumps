@@ -1,6 +1,6 @@
 <?php
 
-use LaraDumps\LaraDumps\Lens\LensStore;
+use LaraDumps\LaraDumps\Lens\{LensStore, LensStoreMaintenance};
 
 beforeEach(function () {
     $this->tempDir = sys_get_temp_dir().'/laradumps_lens_test_'.bin2hex(random_bytes(6));
@@ -178,4 +178,35 @@ it('cleans up at most once per TTL, whoever asks first', function () {
     touch($this->tempDir.'/.cleanup', time() - (11 * 60));
     LensStore::cleanupDue();
     expect(file_exists($oldFile))->toBeFalse();
+});
+
+it('drops the oldest store files once the store passes its byte budget', function () {
+    $files = [];
+    foreach ([300, 200, 100] as $age) {
+        $file = $this->tempDir.'/'.bin2hex(random_bytes(16)).'.jsonl';
+        file_put_contents($file, str_repeat('x', 1000));
+        touch($file, time() - $age);
+        $files[] = $file;
+    }
+    file_put_contents($this->tempDir.'/history.ndjson', str_repeat('x', 5000));
+
+    LensStoreMaintenance::enforceBudget(2500);
+
+    expect(file_exists($files[0]))->toBeFalse()
+        ->and(file_exists($files[1]))->toBeTrue()
+        ->and(file_exists($files[2]))->toBeTrue()
+        ->and(file_exists($this->tempDir.'/history.ndjson'))->toBeTrue();
+});
+
+it('checks the byte budget at most every 30 seconds', function () {
+    $file = $this->tempDir.'/'.bin2hex(random_bytes(16)).'.jsonl';
+    file_put_contents($file, str_repeat('x', LensStore::STORE_MB * 1048576 + 1));
+    touch($this->tempDir.'/.budget');
+
+    LensStore::cleanupDue();
+    expect(file_exists($file))->toBeTrue();
+
+    touch($this->tempDir.'/.budget', time() - 31);
+    LensStore::cleanupDue();
+    expect(file_exists($file))->toBeFalse();
 });

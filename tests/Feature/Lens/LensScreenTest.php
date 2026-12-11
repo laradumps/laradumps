@@ -91,6 +91,7 @@ it('records non-framework events into the events screen', function () {
     Lens::begin('req_events');
     Event::dispatch('order.placed', ['id' => 42]);
     Event::dispatch('eloquent.booted:App\\Models\\User', ['id' => 1]);
+    Event::dispatch('Illuminate\\Redis\\Events\\CommandExecuted', ['get']);
     $record = Lens::end();
 
     expect($record['payloads'])->toHaveCount(1)

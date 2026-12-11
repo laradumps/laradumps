@@ -384,3 +384,47 @@ it('returns lens observer states and updates laradumps.yaml on POST observers', 
         @rmdir($dir);
     }
 });
+
+it('reports store usage and saves a new store limit to laradumps.yaml', function () {
+    $dir = sys_get_temp_dir().'/ld_lens_ctrl_store_'.bin2hex(random_bytes(4));
+    mkdir($dir);
+    $file = $dir.'/laradumps.yaml';
+    file_put_contents($file, "version: 4\napp:\n  in_testing: true\nlens:\n  enabled: true\n");
+
+    $ref = new ReflectionClass(Config::class);
+    $pathProp = $ref->getProperty('configFilePath');
+    $cacheProp = $ref->getProperty('cachedContent');
+    $origPath = $pathProp->isInitialized() ? $pathProp->getValue() : null;
+    $origCache = $cacheProp->getValue();
+
+    try {
+        $pathProp->setValue(null, $file);
+        $cacheProp->setValue(null, null);
+
+        $page = bin2hex(random_bytes(16));
+        LensStore::append($page, ['id' => 'rec_1', 'kind' => 'page', 'method' => 'GET', 'path' => '/', 'route' => null, 'status' => 200, 'duration_ms' => 1, 'started_at' => 1, 'payloads' => [], 'dropped' => 0]);
+        $token = Lens::token($page, LENS_BROWSER);
+
+        $usage = $this->get("/_laradumps/lens/pages/{$page}?token={$token}")
+            ->assertOk()
+            ->assertJsonPath('store.limit_mb', 10)
+            ->json('store.used_bytes');
+        expect($usage)->toBeGreaterThan(0);
+
+        $this->postJson("/_laradumps/lens/pages/{$page}/store?token={$token}", ['limit_mb' => 50])
+            ->assertOk()
+            ->assertJsonPath('store.limit_mb', 50);
+        expect(file_get_contents($file))->toContain('store_mb: 50');
+
+        $this->postJson("/_laradumps/lens/pages/{$page}/store?token={$token}", ['limit_mb' => 0])->assertStatus(422);
+        $this->postJson("/_laradumps/lens/pages/{$page}/store?token={$token}", ['limit_mb' => 5000])->assertStatus(422);
+        $this->postJson("/_laradumps/lens/pages/{$page}/store?token=wrong", ['limit_mb' => 20])->assertNotFound();
+    } finally {
+        if ($origPath !== null) {
+            $pathProp->setValue(null, $origPath);
+        }
+        $cacheProp->setValue(null, $origCache);
+        @unlink($file);
+        @rmdir($dir);
+    }
+});

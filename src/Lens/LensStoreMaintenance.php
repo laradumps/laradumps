@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace LaraDumps\LaraDumps\Lens;
 
+use LaraDumps\LaraDumpsCore\Actions\Config;
+
 final class LensStoreMaintenance
 {
     public static function cleanupDue(): void
     {
+        self::budgetDue();
+
         $marker = LensStore::directory().DIRECTORY_SEPARATOR.'.cleanup';
         $last = @filemtime($marker);
         if ($last !== false && $last > time() - LensStore::TTL_SECONDS) {
@@ -33,10 +37,104 @@ final class LensStoreMaintenance
         }
     }
 
+    public static function enforceBudget(int $maxBytes): void
+    {
+        $entries = self::storeFiles();
+        $total = array_sum(array_column($entries, 2));
+        if ($total <= $maxBytes) {
+            return;
+        }
+
+        usort($entries, static fn (array $a, array $b): int => $a[1] <=> $b[1]);
+        foreach ($entries as [$fullPath, , $size]) {
+            if ($total <= $maxBytes) {
+                return;
+            }
+
+            $total -= @unlink($fullPath) ? $size : 0;
+        }
+    }
+
+    /**
+     * @return list<array{string, int, int}>
+     */
+    private static function storeFiles(): array
+    {
+        $dir = LensStore::directory();
+        $files = is_dir($dir) ? @scandir($dir) : false;
+        $entries = [];
+        foreach (is_array($files) ? $files : [] as $file) {
+            $fullPath = $dir.DIRECTORY_SEPARATOR.$file;
+            if (self::isStoreFile($file) && is_file($fullPath)) {
+                $entries[] = [$fullPath, (int) @filemtime($fullPath), (int) @filesize($fullPath)];
+            }
+        }
+
+        return $entries;
+    }
+
+    public static function limitMb(): int
+    {
+        $limit = Config::get('lens.store_mb', LensStore::STORE_MB);
+
+        return is_numeric($limit) && $limit >= 1 ? min((int) $limit, LensStore::STORE_MB_MAX) : LensStore::STORE_MB;
+    }
+
+    /** @return array{used_bytes: int, limit_mb: int, history_bytes: int} */
+    public static function usage(): array
+    {
+        return [
+            'used_bytes' => array_sum(array_column(self::storeFiles(), 2)),
+            'limit_mb' => self::limitMb(),
+            'history_bytes' => (int) @filesize(LensHistory::file()),
+        ];
+    }
+
+    /** @return array{0: int, 1: array<string, mixed>} */
+    public static function update(mixed $limitMb): array
+    {
+        $error = self::setLimit($limitMb);
+
+        return $error === null ? [200, ['ok' => true, 'store' => self::usage()]] : [422, ['error' => $error]];
+    }
+
+    public static function setLimit(mixed $limitMb): ?string
+    {
+        $limit = filter_var($limitMb, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => LensStore::STORE_MB_MAX]]);
+        if ($limit === false) {
+            return 'Store limit must be between 1 and '.LensStore::STORE_MB_MAX.' MB.';
+        }
+
+        if (! Config::exists()) {
+            return 'laradumps.yaml not found.';
+        }
+
+        Config::set('lens.store_mb', $limit);
+        self::enforceBudget($limit * 1048576);
+
+        return null;
+    }
+
+    private static function budgetDue(): void
+    {
+        $marker = LensStore::directory().DIRECTORY_SEPARATOR.'.budget';
+        $last = @filemtime($marker);
+        if ($last !== false && $last > time() - LensStore::BUDGET_CHECK_SECONDS) {
+            return;
+        }
+
+        @touch($marker);
+        self::enforceBudget(self::limitMb() * 1048576);
+    }
+
+    private static function isStoreFile(string $file): bool
+    {
+        return str_ends_with($file, '.jsonl') || preg_match('/^(?:browser|redirects|livewire)-[a-f0-9]{32}\.json$/', $file) === 1;
+    }
+
     private static function unlinkExpiredFile(string $dir, string $file, int $cutoff): void
     {
-        $tabFile = preg_match('/^(?:browser|redirects|livewire)-[a-f0-9]{32}\.json$/', $file) === 1;
-        if ($file === '.' || $file === '..' || (! str_ends_with($file, '.jsonl') && ! $tabFile)) {
+        if (! self::isStoreFile($file)) {
             return;
         }
 

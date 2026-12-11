@@ -107,6 +107,7 @@ class QueryObserver extends BaseObserver
                 'connectionName' => $connectionName,
                 'readWriteType' => get_object_vars($query)['readWriteType'] ?? null,
                 'eloquent' => QueryOrigin::eloquent($backtrace),
+                'site' => QueryCallSite::of($backtrace),
             ];
 
             if (! $this->isEnabled('queries') && Capture::onlySink('lens')) {
@@ -231,6 +232,7 @@ class QueryObserver extends BaseObserver
                 'bindings' => $exception->getBindings(),
                 'time' => null,
                 'connectionName' => $exception->getConnectionName(),
+                'site' => QueryCallSite::of($exception->getTrace()),
             ], $trace) + ['failed' => true, 'error' => mb_strimwidth($reason, 0, 500, '...')];
 
             $payload = $this->payload($queries, $frame);

@@ -1,6 +1,7 @@
 <?php
 
 use LaraDumps\LaraDumps\Lens\Lens;
+use LaraDumps\LaraDumps\Observers\QueryCallSite;
 use LaraDumps\LaraDumpsCore\Actions\Config;
 
 beforeEach(function () {
@@ -141,6 +142,49 @@ it('counts an N+1 when one call site runs the same query shape with different bi
     Lens::record($query('3', 3, 20));
 
     expect(Lens::summary())->toMatchArray(['n_plus_one' => 1, 'duplicates' => 0]);
+});
+
+it('counts an N+1 only when the same call stack repeats the query, not when callers share a helper line', function () {
+    $query = fn (string $id, string $from, string $site) => [
+        'id' => $id,
+        'type' => 'queries',
+        'src' => ['file' => '/app/MeasureTrackedTime.php', 'line' => 78],
+        'body' => ['query' => [
+            'sql' => "select user_id from time_entries where user_id in (1, 2) and started_at >= '{$from}'",
+            'pattern' => 'select user_id from time_entries where user_id in (?, ?) and started_at >= ?',
+            'site' => $site,
+        ]],
+    ];
+
+    Lens::record($query('1', '2026-12-01', 'kpis-current'));
+    Lens::record($query('2', '2026-11-01', 'kpis-previous'));
+    Lens::record($query('3', '2026-12-10', 'utilization'));
+
+    expect(Lens::summary()['n_plus_one'])->toBe(0);
+
+    Lens::record($query('4', '2026-12-02', 'loop'));
+    Lens::record($query('5', '2026-12-03', 'loop'));
+
+    expect(Lens::summary()['n_plus_one'])->toBe(1);
+});
+
+it('gives every pass of a loop the same call site and each caller its own', function () {
+    $sites = [];
+    $capture = function () use (&$sites): void {
+        $sites[] = QueryCallSite::of(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 50));
+    };
+
+    foreach ([1, 2, 3] as $ignored) {
+        $capture();
+    }
+    $capture();
+    $capture();
+
+    expect($sites[0])->not->toBe('')
+        ->and($sites[1])->toBe($sites[0])
+        ->and($sites[2])->toBe($sites[0])
+        ->and($sites[3])->not->toBe($sites[0])
+        ->and($sites[4])->not->toBe($sites[3]);
 });
 
 it('counts queries past the cap with their time, without keeping them', function () {

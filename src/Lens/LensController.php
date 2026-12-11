@@ -31,6 +31,7 @@ final class LensController
         ['GET', '#^pages/([^/]+)/compare/([^/]+)$#', 'compareMarkdown'],
         ['POST', '#^pages/([^/]+)/sync-config$#', 'syncConfig'],
         ['POST', '#^pages/([^/]+)/observers$#', 'updateObserver'],
+        ['POST', '#^pages/([^/]+)/store$#', 'updateStore'],
         ['POST', '#^pages/([^/]+)/livewire-state$#', 'livewireState'],
         ['GET', '#^pages/([^/]+)/updates$#', 'updates'],
         ['POST', '#^pages/([^/]+)/updates$#', 'runUpdate'],
@@ -78,6 +79,7 @@ final class LensController
             'compareMarkdown' => $this->compareMarkdown($request, $args[0] ?? '', $args[1] ?? ''),
             'syncConfig' => $this->syncConfig($request, $args[0] ?? ''),
             'updateObserver' => $this->updateObserver($request, $args[0] ?? ''),
+            'updateStore' => $this->updateStore($request, $args[0] ?? ''),
             'livewireState' => $this->livewireState($request, $args[0] ?? ''),
             'updates' => $this->updates($request, $args[0] ?? ''),
             'runUpdate' => $this->runUpdate($request, $args[0] ?? ''),
@@ -152,6 +154,7 @@ final class LensController
             $data['livewire'] = LensPlugins::isActive('livewire');
             $data['plugins'] = LensPluginCatalog::state();
             $data['observers'] = LensYamlObservers::state();
+            $data['store'] = LensStoreMaintenance::usage();
             $data['config_diff'] = Config::pendingSync();
         }
 
@@ -214,6 +217,15 @@ final class LensController
             'livewire' => LensPlugins::isActive('livewire'),
             'plugins' => LensPluginCatalog::state(),
         ]);
+    }
+
+    public function updateStore(Request $request, string $page): Response
+    {
+        $this->authorize($request, $page);
+
+        [$status, $body] = LensStoreMaintenance::update($request->input('limit_mb'));
+
+        return $this->json($request, $body, $status);
     }
 
     public function updates(Request $request, string $page): Response

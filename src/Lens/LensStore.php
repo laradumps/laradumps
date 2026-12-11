@@ -23,6 +23,12 @@ final class LensStore
 
     public const int MAX_BACKEND_RECORDS = 100;
 
+    public const int STORE_MB = 10;
+
+    public const int STORE_MB_MAX = 1024;
+
+    public const int BUDGET_CHECK_SECONDS = 30;
+
     private static ?string $storageDir = null;
 
     /** @api */

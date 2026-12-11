@@ -102,6 +102,18 @@ it('groups queries by SQL shape and flags an N+1 when the values differ', functi
     ]);
 });
 
+it('flags a shape as N+1 only when one call site repeats it', function () {
+    $at = function (string $id, string $value, string $site): array {
+        $query = lensQuery($id, "select * from entries where started_at >= '{$value}'", 'select * from entries where started_at >= ?', 1.0);
+        $query['body']['query']['site'] = $site;
+
+        return $query;
+    };
+
+    expect(LensBaselines::shapes([$at('q1', '2026-12-01', 'current'), $at('q2', '2026-11-01', 'previous')])[0]['n_plus_one'])->toBeFalse()
+        ->and(LensBaselines::shapes([$at('q1', '2026-12-01', 'loop'), $at('q2', '2026-12-02', 'loop')])[0]['n_plus_one'])->toBeTrue();
+});
+
 it('keys a baseline by method and route, never for a job or a request without a route', function () {
     expect(LensBaselines::keyOf(lensRoutedRecord('r')))->toBe('GET /orders')
         ->and(LensBaselines::keyOf(lensRoutedRecord('r', extra: ['route_uri' => '/'])))->toBe('GET /')

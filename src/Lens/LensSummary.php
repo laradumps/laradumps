@@ -155,9 +155,15 @@ final class LensSummary
         $state['runs'][$connection."\0".$sql] = ($state['runs'][$connection."\0".$sql] ?? 0) + 1;
 
         if (is_string($query['pattern'] ?? null)) {
-            $src = self::formatSourceKey($payload['src'] ?? null);
+            $src = self::callSiteKey($query, $payload['src'] ?? null);
             $state['shapes'][$connection."\0".$query['pattern']."\0".$src][$sql] = true;
         }
+    }
+
+    /** @param array<mixed> $query */
+    private static function callSiteKey(array $query, mixed $src): string
+    {
+        return is_string($query['site'] ?? null) && $query['site'] !== '' ? $query['site'] : self::formatSourceKey($src);
     }
 
     private static function formatSourceKey(mixed $src): string
