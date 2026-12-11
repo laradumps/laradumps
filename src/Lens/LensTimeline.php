@@ -31,15 +31,6 @@ final class LensTimeline
         return round(max(0, hrtime(true) - $origin) / 1e6, 2);
     }
 
-    /**
-     * @param  array<string, mixed>  $built
-     * @return array<string, mixed>
-     */
-    public static function carryOffset(array $built, mixed $offset): array
-    {
-        return is_float($offset) ? $built + ['t' => $offset] : $built;
-    }
-
     public static function serverMsSince(float $startedAt, int $startedHr, ?float $appStartAt, bool $octaneWorker, ?int $atHrtime = null): float
     {
         $now = $atHrtime ?? hrtime(true);

@@ -5,13 +5,14 @@ namespace LaraDumps\LaraDumps\Observers;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\Events\{ConnectionEvent, QueryExecuted, TransactionBeginning, TransactionCommitted, TransactionRolledBack};
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\{DB, Event};
+use Illuminate\Support\Facades\{Context, DB, Event};
 use Illuminate\View\ViewException;
 use LaraDumps\LaraDumps\Actions\PatternMatcher;
 use LaraDumps\LaraDumps\LaraDumps;
-use LaraDumps\LaraDumps\Lens\Lens;
+use LaraDumps\LaraDumps\Lens\{Lens, LensDebugTools};
 use LaraDumps\LaraDumps\Payloads\QueriesPayload;
 use LaraDumps\LaraDumps\Support\JobContext;
+use LaraDumps\LaraDumpsCore\Actions\Config;
 use LaraDumps\LaraDumpsCore\Dispatcher\Capture;
 use Throwable;
 
@@ -22,6 +23,8 @@ class QueryObserver extends BaseObserver
     private const int BACKTRACE_LIMIT = 50;
 
     private ?QueryRequestContext $requestContext = null;
+
+    private ?string $basePath = null;
 
     public function register(): void
     {
@@ -87,7 +90,7 @@ class QueryObserver extends BaseObserver
             }
 
             $backtrace = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, self::BACKTRACE_LIMIT);
-            $source = $this->resolveSource($backtrace);
+            $source = $this->resolveSource($backtrace) ?? $this->countDebugToolQuery($backtrace, (float) $query->time);
             if ($source === null) {
                 return;
             }
@@ -107,7 +110,7 @@ class QueryObserver extends BaseObserver
             ];
 
             if (! $this->isEnabled('queries') && Capture::onlySink('lens')) {
-                $this->recordDeferredToLens($connectionName, $database, $driver, $queryData, $trace, $ctx, $frame);
+                $this->recordToLens($connectionName, $database, $driver, $queryData, $trace, $ctx, $frame);
 
                 return;
             }
@@ -125,7 +128,7 @@ class QueryObserver extends BaseObserver
      * @param  array{origin: string, argv: mixed, uri: string, method: string, kind: ?string, ignored: bool, sql_patterns: list<string>}  $ctx
      * @param  null|array{file: string, line: int}  $frame
      */
-    private function recordDeferredToLens(
+    private function recordToLens(
         ?string $connectionName,
         ?string $database,
         string $driver,
@@ -134,29 +137,30 @@ class QueryObserver extends BaseObserver
         array $ctx,
         ?array $frame,
     ): void {
-        $job = JobContext::current();
-        $stub = [
+        $item = [
+            'id' => bin2hex(random_bytes(8)),
             'type' => 'queries',
-            'body' => [
-                'connectionName' => $connectionName,
-                'query' => [
-                    'sql' => $queryData['sql'],
-                    'pattern' => $queryData['pattern'],
-                    'time' => $queryData['time'],
-                ],
-            ],
-            'src' => $frame,
+            'at' => (int) round(microtime(true) * 1000),
+            'body' => $this->buildQueryPayload($connectionName, $database, $driver, $queryData, $trace, $ctx) + ['explain_nodes' => []],
+            'ui' => ['screen' => 'queries'],
         ];
 
-        Lens::recordDeferred($stub, function () use ($connectionName, $database, $driver, $queryData, $trace, $ctx, $frame, $job): array {
-            $queries = $this->buildQueryPayload($connectionName, $database, $driver, $queryData, $trace, $ctx) + ['explain_nodes' => []];
-            $item = Capture::item($this->payload($queries, $frame));
-            if ($job !== null) {
-                $item['job'] = $job;
-            }
+        if ($frame !== null) {
+            $this->basePath ??= appBasePath().DIRECTORY_SEPARATOR;
+            $item['src'] = ['file' => str_replace($this->basePath, '', $frame['file']), 'line' => $frame['line']];
+        }
 
-            return $item;
-        });
+        $job = JobContext::current();
+        if ($job !== null) {
+            $item['job'] = $job;
+        }
+
+        $context = Config::get('extra.context', true) === true ? Context::all() : [];
+        if ($context !== []) {
+            $item['ctx'] = $context;
+        }
+
+        Lens::record($item);
     }
 
     private function handleTransaction(ConnectionEvent $event): void
@@ -253,6 +257,17 @@ class QueryObserver extends BaseObserver
         }
 
         return false;
+    }
+
+    /** @param array<int, array<string, mixed>> $backtrace */
+    private function countDebugToolQuery(array $backtrace, float $ms): null
+    {
+        $tool = DebugToolFrames::first($backtrace);
+        if ($tool !== null) {
+            LensDebugTools::query($tool, $ms);
+        }
+
+        return null;
     }
 
     private function isExplainQuery(string $sql): bool

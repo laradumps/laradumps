@@ -3,6 +3,7 @@
 namespace LaraDumps\LaraDumps\Lens;
 
 use Illuminate\Http\Request;
+use LaraDumps\LaraDumpsCore\Actions\Config;
 
 final class LensHistory
 {
@@ -11,6 +12,11 @@ final class LensHistory
     public const int MAX_RESULTS = 200;
 
     public const int MAX_AGE_SECONDS = 604800;
+
+    public static function enabled(): bool
+    {
+        return Config::lensObserver('history');
+    }
 
     public static function file(): string
     {
@@ -76,6 +82,15 @@ final class LensHistory
         }
 
         return $found;
+    }
+
+    /**
+     * @param  list<string>  $ids
+     * @return list<array<string, mixed>>
+     */
+    public static function lookup(array $ids): array
+    {
+        return self::enabled() ? self::find($ids) : [];
     }
 
     /**

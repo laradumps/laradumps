@@ -21,7 +21,7 @@ class LensQueriesCommand extends Command
         $id = is_string($this->argument('id')) ? $this->argument('id') : 'latest';
         $record = LensInspector::find($id);
         if ($record === null) {
-            $this->components->error("No request {$id}. Lens keeps each page 10 minutes after its last request: list them with lens:requests.");
+            $this->components->error(LensInspector::notFound($id));
 
             return self::FAILURE;
         }

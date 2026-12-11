@@ -13,7 +13,7 @@ class LensMiddleware
     public function handle(Request $request, Closure $next): mixed
     {
         $path = ltrim($request->getPathInfo(), '/');
-        if (Lens::ignoredPath($path) || ! Lens::allowedRequest($request)) {
+        if (! Lens::debug() || Lens::ignoredPath($path) || ! Lens::allowedRequest($request)) {
             return $next($request);
         }
 
@@ -78,6 +78,7 @@ class LensMiddleware
     {
         Lens::begin($requestId, $startedAt, $lensStart, Lens::mutedTabs($request->cookies->get(Lens::MUTE_COOKIE)));
         Lens::setViewsVendor($request->cookies->get('laradumps_lens_views_vendor') === '1');
+        LensDebugTools::switchOff($request->cookies->get(LensDebugTools::COOKIE));
 
         $overrides = Lens::parseFlagsCookie($request->cookies->get(Lens::FLAGS_COOKIE));
         if ($overrides !== []) {
@@ -186,7 +187,9 @@ class LensMiddleware
             }
 
             $record = LensRecordBuilder::build($request, $response, $pending);
-            LensHistory::append($record);
+            if (LensHistory::enabled()) {
+                LensHistory::append($record);
+            }
             $tab = $pending['tab'];
             $browser = $tab['browser'] ?? null;
 

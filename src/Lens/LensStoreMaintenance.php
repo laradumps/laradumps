@@ -35,7 +35,7 @@ final class LensStoreMaintenance
 
     private static function unlinkExpiredFile(string $dir, string $file, int $cutoff): void
     {
-        $tabFile = preg_match('/^(?:browser|redirects)-[a-f0-9]{32}\.json$/', $file) === 1;
+        $tabFile = preg_match('/^(?:browser|redirects|livewire)-[a-f0-9]{32}\.json$/', $file) === 1;
         if ($file === '.' || $file === '..' || (! str_ends_with($file, '.jsonl') && ! $tabFile)) {
             return;
         }

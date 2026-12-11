@@ -15,8 +15,8 @@ use Illuminate\Queue\Events\{JobProcessed, JobProcessing};
 use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Support\Facades\{DB, Log, Mail};
 use Illuminate\Support\Facades\Notification as Notifications;
-use LaraDumps\LaraDumps\Lens\{Lens, LensJobs, LensStore};
-use LaraDumps\LaraDumps\Observers\{JobsObserver, LogObserver, QueryObserver};
+use LaraDumps\LaraDumps\Lens\{Lens, LensDebugTools, LensJobs, LensStore};
+use LaraDumps\LaraDumps\Observers\{DebugToolFrames, JobsObserver, LogObserver, QueryObserver};
 use LaraDumps\LaraDumps\Observers\ScheduledCommandObserver;
 use LaraDumps\LaraDumps\Tests\Support\Models\Dish;
 use LaraDumps\LaraDumps\Tests\TestDatabase;
@@ -354,4 +354,32 @@ it('records a scheduled closure as its own backend record with what ran inside i
         ->and($record)->toMatchArray(['kind' => 'schedule', 'method' => 'SCHEDULE', 'path' => 'prune carts', 'route' => 'Closure', 'status' => 200])
         ->and(array_column($record['payloads'], 'type'))->toBe(['cache', 'schedule'])
         ->and($record['summary']['counts'])->toMatchArray(['cache' => 1, 'artisan' => 1]);
+});
+
+it('drops queries Telescope, Pulse and Clockwork run and counts them per tool', function () {
+    $frame = fn (string $path) => ['file' => base_path($path), 'line' => 10];
+    $observer = app(QueryObserver::class);
+    $telescope = [$frame('vendor/laravel/telescope/src/Storage/DatabaseEntriesRepository.php'), $frame('public/index.php')];
+
+    expect($observer->resolveSource($telescope))->toBeNull()
+        ->and($observer->resolveSource([$frame('vendor/laravel/pulse/src/Storage/DatabaseStorage.php')]))->toBeNull()
+        ->and($observer->resolveSource([$frame('app/Models/Post.php'), $frame('vendor/itsgoingd/clockwork/Clockwork/Support/Laravel/ClockworkMiddleware.php')]))->not->toBeNull()
+        ->and(DebugToolFrames::first($telescope))->toBe('Telescope')
+        ->and(DebugToolFrames::first([$frame('app/Models/Post.php')]))->toBeNull();
+
+    LensDebugTools::reset();
+    LensDebugTools::query('Telescope', 1.5);
+    LensDebugTools::query('Telescope', 2.25);
+
+    expect(collect(LensDebugTools::active())->firstWhere('name', 'Telescope'))->toBe(['id' => 'telescope', 'name' => 'Telescope', 'queries' => 2, 'ms' => 3.75, 'off' => false]);
+});
+
+it('switches debug tools off from the Lens cookie and reports them as off', function () {
+    LensDebugTools::reset();
+    LensDebugTools::switchOff('telescope,nope,clockwork');
+
+    expect(config('clockwork.enable'))->toBeFalse()
+        ->and(collect(LensDebugTools::active())->where('off', true)->pluck('id')->all())->toBe(['telescope', 'clockwork']);
+
+    LensDebugTools::reset();
 });

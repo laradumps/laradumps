@@ -104,6 +104,15 @@ final class LensSecurity
         return is_string($value) && trim($value, '/') !== '' ? trim($value, '/') : $default;
     }
 
+    public static function debug(): bool
+    {
+        try {
+            return config('app.debug') === true;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
     public static function allowedRequest(object $request): bool
     {
         if (! method_exists($request, 'getHost') || ! isset($request->headers) || ! is_object($request->headers) || ! method_exists($request->headers, 'has')) {

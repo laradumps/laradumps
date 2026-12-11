@@ -34,6 +34,35 @@ it('captures an observer-off query once, before Lens stores it', function () {
         ->and(array_map(fn (array $payload): array => array_diff_key($payload, ['t' => true]), $stored))->toBe($captured);
 });
 
+it('stores a lens-only query with the same shape the send path builds, without a build step at end', function () {
+    app(QueryObserver::class)->disable();
+
+    $captured = [];
+    Capture::addSink(function (array $item) use (&$captured) {
+        $captured[] = $item;
+    });
+    Lens::begin('req_shape_sent');
+    DB::select('select ? as v', [7]);
+    $sent = Lens::end()['payloads'][0];
+
+    Capture::reset();
+    Capture::addSink(fn (array $item) => Lens::record($item), 'lens');
+    Lens::begin('req_shape_lens');
+    DB::select('select ? as v', [7]);
+    $stored = Lens::end()['payloads'][0];
+
+    expect(array_keys($stored['body']))->toEqualCanonicalizing(array_keys($sent['body']))
+        ->and(array_keys($stored['body']['query']))->toEqualCanonicalizing(array_keys($sent['body']['query']))
+        ->and($stored['body']['query']['sql'])->toBe('select 7 as v')
+        ->and($stored['body']['query']['bindings'])->toBe([7])
+        ->and($stored['src']['file'])->toBe($sent['src']['file'])
+        ->and($stored['ui'])->toBe(['screen' => 'queries'])
+        ->and($stored['at'])->toBeInt()
+        ->and($stored['t'])->toBeFloat()
+        ->and($stored['id'])->toMatch('/^[a-f0-9]{16}$/')
+        ->and($stored)->not->toHaveKey('__build');
+});
+
 it('puts the current job on items captured by observers, not just ds() dumps', function () {
     app(QueryObserver::class)->disable();
 

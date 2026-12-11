@@ -242,9 +242,9 @@ it('reports milliseconds since the timeline origin only while a request is recor
     expect(Lens::sinceOriginMs())->toBeNull();
 });
 
-it('stamps every recorded payload, deferred ones included, with its offset from the timeline origin', function () {
+it('stamps every recorded payload, queries included, with its offset from the timeline origin', function () {
     Lens::record(['id' => 'a', 'type' => 'dump', 'body' => 'x']);
-    Lens::recordDeferred(['id' => 'b', 'type' => 'queries'], fn (): array => ['id' => 'b', 'type' => 'queries', 'body' => []]);
+    Lens::record(['id' => 'b', 'type' => 'queries', 'body' => []]);
 
     $payloads = Lens::end()['payloads'];
 

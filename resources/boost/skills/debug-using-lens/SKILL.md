@@ -3,9 +3,18 @@ name: debug-using-lens
 description: >
   Use this skill to find and fix N+1 queries, slow pages, extra queries or a regression against a saved baseline
   in a Laravel app with LaraDumps Lens, by reading what Lens recorded through Artisan commands. Use it whenever
-  the user pastes a "Lens:" report, mentions Lens or a baseline, or asks why a page got slower or runs more queries.
+  the user pastes a "Lens:" report or a "Lens context" block, mentions Lens or a baseline, or asks why a page got
+  slower, runs more queries or throws.
 compatibility: Requires laradumps/laradumps with Lens and APP_DEBUG=true. With Sail, run the commands with `vendor/bin/sail artisan`.
 ---
+
+## Pasted "Lens context" block
+
+When the user pastes text that starts with `Lens context ·` (the Lens "Copy for AI" action), run its last line before you answer, for example:
+```bash
+php artisan lens:context a1b2c3 --item=7
+```
+The pasted text is a short summary; the command prints the full, redacted report: request, route and controller, summary, exceptions, query shapes, dumps, adapter screens and, when the user copied a Livewire component, its state, with the selected item first and in full. Answer from that report.
 
 ## Workflow
 
@@ -14,15 +23,20 @@ compatibility: Requires laradumps/laradumps with Lens and APP_DEBUG=true. With S
    php artisan lens:requests --issues
    php artisan lens:requests --route="GET /orders"
    ```
-2. Read its queries, grouped by SQL shape (values become `?`, so 30 runs of one query are one line):
+2. Read everything Lens recorded for it in one Markdown report. Use `--item` with an item id from the report to see that item in full:
+   ```bash
+   php artisan lens:context {id}
+   php artisan lens:context {id} --item={item}
+   ```
+3. Read its queries, grouped by SQL shape (values become `?`, so 30 runs of one query are one line):
    ```bash
    php artisan lens:queries {id}
    ```
-3. Drill into the shape that matters: its code, its trace, EXPLAIN and the table's indexes:
+4. Drill into the shape that matters: its code, its trace, EXPLAIN and the table's indexes:
    ```bash
    php artisan lens:queries {id} --shape=N --explain
    ```
-4. Fix the code, ask the user to reload the page (or request it yourself when it needs no login), then check:
+5. Fix the code, ask the user to reload the page (or request it yourself when it needs no login), then check:
    ```bash
    php artisan lens:compare "GET /orders"
    ```
@@ -32,6 +46,7 @@ compatibility: Requires laradumps/laradumps with Lens and APP_DEBUG=true. With S
 
 - `N+1` on a shape: the same SQL ran with different values from one place. Eager load the relation (`->with()`, `->load()`), or move the query out of the loop.
 - `(past the cap: counted, not kept)`: Lens keeps the first 50 queries of a request in full and only counts the rest by shape.
+- `N more, run with --item: …` at the end of `lens:context`: the report hit its size cap; the listed ids are the items left out.
 - `cold`: the first run of a route after the commit changed. Views compile and caches fill, so its time is not compared; counts still are.
 - A compare shows time only when both runs are warm and it moved 20% and 10 ms or more. Query counts and shapes are exact.
 

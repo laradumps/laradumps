@@ -72,7 +72,7 @@ final class LensPluginCatalog
 
     private static function isOfficial(string $id): bool
     {
-        return in_array($id, LensPlugins::OFFICIAL, true);
+        return in_array($id, [...LensPlugins::OFFICIAL, 'permissions'], true);
     }
 
     private static function isPackageInstalled(string $package): bool
@@ -90,6 +90,7 @@ final class LensPluginCatalog
             'brain' => 'Workflows, actions & tasks from r2luna/brain',
             'livewire' => 'Component state & updates (reload page after turning on)',
             'inertia' => 'Page visits, props & validation errors (reload page after turning on)',
+            'permissions' => 'Denied gate checks, roles & permissions of the signed-in user',
             default => 'Custom Lens plugin',
         };
     }

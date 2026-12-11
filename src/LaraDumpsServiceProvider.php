@@ -9,9 +9,9 @@ use Illuminate\Routing\Events\{PreparingResponse, ResponsePrepared, RouteMatched
 use Illuminate\Support\Facades\{App, Blade, Event, Route};
 use Illuminate\Support\ServiceProvider;
 use LaraDumps\LaraDumps\Actions\DefaultConfig;
-use LaraDumps\LaraDumps\Commands\{CheckCommand, InitCommand, LensCompareCommand, LensInstallCommand, LensQueriesCommand, LensRequestsCommand};
-use LaraDumps\LaraDumps\Lens\{Lens, LensConsole, LensController, LensGuard, LensJobs, LensMiddleware, LensPlugins};
-use LaraDumps\LaraDumps\Lens\Plugins\{BrainPlugin, InertiaPlugin, LivewirePlugin};
+use LaraDumps\LaraDumps\Commands\{CheckCommand, InitCommand, LensCompareCommand, LensContextCommand, LensInstallCommand, LensQueriesCommand, LensRequestsCommand};
+use LaraDumps\LaraDumps\Lens\{Lens, LensConsole, LensController, LensGuard, LensJobs, LensMiddleware, LensPluginDiscovery, LensPlugins};
+use LaraDumps\LaraDumps\Lens\Plugins\{BrainPlugin, InertiaPlugin, LivewirePlugin, PermissionsPlugin};
 use LaraDumps\LaraDumps\Middleware\ProfileMiddleware;
 use LaraDumps\LaraDumps\Observers\{BrainObserver,
     CacheObserver,
@@ -59,7 +59,7 @@ class LaraDumpsServiceProvider extends ServiceProvider
 
         $this->bootLens();
 
-        $this->commands([InitCommand::class, CheckCommand::class, LensRequestsCommand::class, LensQueriesCommand::class, LensCompareCommand::class, LensInstallCommand::class]);
+        $this->commands([InitCommand::class, CheckCommand::class, LensRequestsCommand::class, LensQueriesCommand::class, LensCompareCommand::class, LensContextCommand::class, LensInstallCommand::class]);
 
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'laradumps');
     }
@@ -79,7 +79,7 @@ class LaraDumpsServiceProvider extends ServiceProvider
 
         $this->app->booting(function (): void {
             if (Lens::enabled()) {
-                $this->hideLensFromDebugbar();
+                $this->hideLensFromDebugTools();
             }
         });
 
@@ -195,6 +195,8 @@ class LaraDumpsServiceProvider extends ServiceProvider
         Lens::plugin(new BrainPlugin());
         Lens::plugin(new LivewirePlugin());
         Lens::plugin(new InertiaPlugin());
+        Lens::plugin(new PermissionsPlugin());
+        LensPluginDiscovery::register();
         $this->app->booted(static fn () => LensPlugins::boot());
     }
 
@@ -214,15 +216,15 @@ class LaraDumpsServiceProvider extends ServiceProvider
         }
     }
 
-    public function hideLensFromDebugbar(): void
+    public function hideLensFromDebugTools(): void
     {
-        $except = config('debugbar.except');
+        foreach (['debugbar.except', 'telescope.ignore_paths'] as $key) {
+            $paths = config($key);
 
-        if (! is_array($except) || in_array('_laradumps*', $except, true)) {
-            return;
+            if (is_array($paths) && ! in_array('_laradumps*', $paths, true)) {
+                config([$key => [...$paths, '_laradumps*']]);
+            }
         }
-
-        config(['debugbar.except' => [...$except, '_laradumps*']]);
     }
 
     public function registerLensRoutes(): void

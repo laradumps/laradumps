@@ -241,7 +241,7 @@ it('opens the tab on a page of its own that lists requests made without a page',
         ->assertNotFound();
 });
 
-it('clears the history only for a page of this browser', function () {
+it('clears the history only for a page of this browser', fn () => withLensYaml('    history: true', function () {
     LensHistory::append(['id' => 'h1', 'kind' => 'api', 'method' => 'GET', 'path' => '/api/orders', 'route' => null, 'status' => 200, 'duration_ms' => 1, 'started_at' => time(), 'payloads' => [], 'dropped' => 0]);
     $page = bin2hex(random_bytes(16));
     LensStore::open($page);
@@ -257,7 +257,7 @@ it('clears the history only for a page of this browser', function () {
         ->assertOk()
         ->assertJsonPath('requests', []);
     expect(LensHistory::search([]))->toBe([]);
-});
+}));
 
 it('serves what the browser needs to install the tab as an app', function () {
     $manifest = $this->get('/_laradumps/lens/manifest.webmanifest')

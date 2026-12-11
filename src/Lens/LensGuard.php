@@ -10,7 +10,7 @@ class LensGuard
 {
     public function handle(Request $request, Closure $next): mixed
     {
-        if (! Lens::allowedRequest($request)) {
+        if (! Lens::debug() || ! Lens::allowedRequest($request)) {
             abort(404);
         }
 

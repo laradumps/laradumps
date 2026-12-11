@@ -31,6 +31,7 @@ final class LensController
         ['GET', '#^pages/([^/]+)/compare/([^/]+)$#', 'compareMarkdown'],
         ['POST', '#^pages/([^/]+)/sync-config$#', 'syncConfig'],
         ['POST', '#^pages/([^/]+)/observers$#', 'updateObserver'],
+        ['POST', '#^pages/([^/]+)/livewire-state$#', 'livewireState'],
         ['GET', '#^pages/([^/]+)/updates$#', 'updates'],
         ['POST', '#^pages/([^/]+)/updates$#', 'runUpdate'],
         ['GET', '#^pages/([^/]+)/updates/status$#', 'updateStatus'],
@@ -77,6 +78,7 @@ final class LensController
             'compareMarkdown' => $this->compareMarkdown($request, $args[0] ?? '', $args[1] ?? ''),
             'syncConfig' => $this->syncConfig($request, $args[0] ?? ''),
             'updateObserver' => $this->updateObserver($request, $args[0] ?? ''),
+            'livewireState' => $this->livewireState($request, $args[0] ?? ''),
             'updates' => $this->updates($request, $args[0] ?? ''),
             'runUpdate' => $this->runUpdate($request, $args[0] ?? ''),
             'updateStatus' => $this->updateStatus($request, $args[0] ?? ''),
@@ -246,12 +248,13 @@ final class LensController
         $all = array_merge($data['requests'], LensStore::backend());
         $found = array_values(array_filter($all, fn (array $record): bool => in_array($record['id'] ?? null, $ids, true)));
 
-        return $this->json($request, ['requests' => [...$found, ...LensHistory::find(array_values(array_diff($ids, array_column($found, 'id'))))]]);
+        return $this->json($request, ['requests' => [...$found, ...LensHistory::lookup(array_values(array_diff($ids, array_column($found, 'id'))))]]);
     }
 
     public function history(Request $request, string $page): Response
     {
         $this->authorize($request, $page);
+        abort_unless(LensHistory::enabled(), 404);
 
         return $this->json($request, ['requests' => LensHistory::search(LensHistory::filters($request))]);
     }
@@ -259,6 +262,7 @@ final class LensController
     public function clearHistory(Request $request, string $page): Response
     {
         $this->authorize($request, $page);
+        abort_unless(LensHistory::enabled(), 404);
         LensHistory::clear();
 
         return $this->json($request, ['requests' => []]);
@@ -327,6 +331,19 @@ final class LensController
         LensBaselines::remove($this->text($request->query('key')));
 
         return $this->json($request, ['baselines' => array_values(LensBaselines::all())]);
+    }
+
+    public function livewireState(Request $request, string $page): Response
+    {
+        $this->authorize($request, $page);
+        abort_unless(app()->environment('local'), 404);
+
+        $record = $this->text($request->input('record'));
+        abort_if($this->storedRecord($page, $record) === null, 404);
+
+        abort_unless(LensLivewireState::save($page, $record, $this->text($request->input('component')), $this->text($request->input('name')), $request->input('state')), 413);
+
+        return $this->json($request, ['saved' => true]);
     }
 
     public function compareMarkdown(Request $request, string $page, string $record): Response

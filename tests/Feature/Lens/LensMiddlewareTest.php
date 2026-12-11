@@ -210,14 +210,16 @@ it('leaves Debugbar, Boost, Horizon and Telescope endpoints alone, so they never
         ->and($response->headers->has('X-LaraDumps-Request'))->toBeFalse();
 })->with(['_debugbar/open', '_boost/browser-logs', 'admin/horizon', 'admin/horizon/api/jobs/pending', 'telescope/requests']);
 
-it('adds the Lens routes to Debugbar except list once', function () {
+it('adds the Lens routes to the Debugbar and Telescope ignore lists once', function () {
     LaravelConfig::set('debugbar.except', ['telescope*']);
+    LaravelConfig::set('telescope.ignore_paths', ['nova-api*']);
     $provider = new LaraDumpsServiceProvider(app());
 
-    $provider->hideLensFromDebugbar();
-    $provider->hideLensFromDebugbar();
+    $provider->hideLensFromDebugTools();
+    $provider->hideLensFromDebugTools();
 
-    expect(config('debugbar.except'))->toBe(['telescope*', '_laradumps*']);
+    expect(config('debugbar.except'))->toBe(['telescope*', '_laradumps*'])
+        ->and(config('telescope.ignore_paths'))->toBe(['nova-api*', '_laradumps*']);
 });
 
 it('records the route pattern, its action and whether the run is the first on this commit', function () {

@@ -26,18 +26,27 @@ class GateObserver extends BaseObserver
             return;
         }
 
-        $arguments = collect($event->arguments)
-            ->map(fn (mixed $argument): mixed => $argument instanceof Model ? $this->formatModel($argument) : $argument)
-            ->toArray();
-
         Capture::record(Capture::item(new ItemPayload('gate', [
             'ability' => $event->ability,
-            'result' => $this->gateResult($event->result),
-            'target' => collect($arguments)->map(fn (mixed $a): string => is_scalar($a) ? (string) $a : get_debug_type($a))->implode(', '),
+            'result' => self::resultOf($event->result),
+            'target' => self::targetOf($event->arguments),
         ])));
     }
 
-    private function gateResult(null|bool|Response $result): string
+    public static function targetOf(array $arguments): string
+    {
+        return collect($arguments)
+            ->map(fn (mixed $argument): mixed => $argument instanceof Model ? self::formatModel($argument) : $argument)
+            ->map(fn (mixed $a): string => is_scalar($a) ? (string) $a : get_debug_type($a))
+            ->implode(', ');
+    }
+
+    public static function messageOf(null|bool|Response $result): string
+    {
+        return $result instanceof Response ? ($result->message() ?? '') : '';
+    }
+
+    public static function resultOf(null|bool|Response $result): string
     {
         if ($result instanceof Response) {
             return $result->allowed() ? 'allowed' : 'denied';
@@ -46,7 +55,7 @@ class GateObserver extends BaseObserver
         return $result === true ? 'allowed' : 'denied';
     }
 
-    private function formatModel(Model $model): string
+    private static function formatModel(Model $model): string
     {
         $keys = $model instanceof Pivot && ! $model->incrementing
             ? [
@@ -55,12 +64,12 @@ class GateObserver extends BaseObserver
             ]
             : $model->getKey();
 
-        $encodedKeys = array_map($this->normalizeKey(...), Arr::wrap($keys));
+        $encodedKeys = array_map(self::normalizeKey(...), Arr::wrap($keys));
 
         return $model::class.':'.implode('_', $encodedKeys);
     }
 
-    private function normalizeKey(mixed $value): string|int
+    private static function normalizeKey(mixed $value): string|int
     {
         if ($value instanceof \BackedEnum) {
             return $value->value;

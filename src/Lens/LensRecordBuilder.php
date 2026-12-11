@@ -37,6 +37,7 @@ final class LensRecordBuilder
             'action' => $routeObj?->getActionName(),
             'git' => LensGit::head(),
             'lens_ms' => Lens::overheadMs(),
+            'debug_tools' => LensDebugTools::active(),
             'auth' => self::authInfo(),
             'flags' => Lens::flags(),
         ];

@@ -183,7 +183,7 @@ it('lists plugins as JSON and writes selections via php artisan lens:install', f
         $decoded = json_decode(Artisan::output(), true);
 
         expect($decoded['api_version'])->toBe(Lens::API_VERSION)
-            ->and(array_column($decoded['plugins'], 'id'))->toBe(['brain', 'livewire', 'inertia']);
+            ->and(array_column($decoded['plugins'], 'id'))->toEqualCanonicalizing(['brain', 'livewire', 'inertia', 'permissions']);
 
         Artisan::call('lens:install', ['--plugins' => 'livewire', '--no-interaction' => true]);
 

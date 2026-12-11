@@ -95,6 +95,10 @@ final class Lens
     /** @param list<string> $muted */
     public static function begin(string $requestId, ?float $startedAt = null, ?int $startHrtime = null, array $muted = []): void
     {
+        if (! self::debug()) {
+            return;
+        }
+
         self::$requestId = $requestId;
         self::$muted = $muted;
         self::$payloads = [];
@@ -105,6 +109,7 @@ final class Lens
         self::$overflow = [];
         self::$overflowQueryMs = 0.0;
         self::$overflowShapes = [];
+        LensDebugTools::reset();
         self::$marks = [];
         self::$flagOverrides = [];
         self::$evaluatedFlags = [];
@@ -245,16 +250,6 @@ final class Lens
     public static function flags(): array
     {
         return array_values(self::$evaluatedFlags);
-    }
-
-    /**
-     * @param  array<string, mixed>  $stub
-     * @param  \Closure(): array<string, mixed>  $build
-     */
-    public static function recordDeferred(array $stub, \Closure $build): void
-    {
-        $stub['__build'] = $build;
-        self::record($stub);
     }
 
     /** @param array<string, mixed> $payload */
@@ -412,7 +407,7 @@ final class Lens
 
         $record = [
             'id' => self::$requestId,
-            'payloads' => self::materializePayloads(),
+            'payloads' => self::$payloads,
             'dropped' => self::$dropped,
             'summary' => $summary,
             'timeline' => LensTimeline::build($begin, $origin, self::$bootedHrtime, self::$marks, $now),
@@ -484,9 +479,14 @@ final class Lens
         return self::$tests;
     }
 
+    public static function debug(): bool
+    {
+        return LensSecurity::debug();
+    }
+
     public static function enabledForWorker(): bool
     {
-        return config('app.debug') === true
+        return self::debug()
             && Config::get('lens.enabled', true) !== false;
     }
 
@@ -498,7 +498,7 @@ final class Lens
 
         $app = app();
 
-        return self::$enabledCache = config('app.debug') === true
+        return self::$enabledCache = self::debug()
             && ! $app->runningInConsole()
             && ! $app->runningUnitTests()
             && Config::get('lens.enabled', true) !== false;
@@ -580,19 +580,6 @@ final class Lens
         self::$overflowShapes[$normalized] ??= ['sql' => $normalized, 'count' => 0, 'ms' => 0.0];
         self::$overflowShapes[$normalized]['count']++;
         self::$overflowShapes[$normalized]['ms'] = round(self::$overflowShapes[$normalized]['ms'] + $queryMs, 2);
-    }
-
-    /** @return list<array<string, mixed>> */
-    private static function materializePayloads(): array
-    {
-        $payloads = [];
-        foreach (self::$payloads as $item) {
-            $payloads[] = isset($item['__build']) && $item['__build'] instanceof \Closure
-                ? LensTimeline::carryOffset(($item['__build'])(), $item['t'] ?? null)
-                : $item;
-        }
-
-        return $payloads;
     }
 
     /** @api */

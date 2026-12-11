@@ -35,6 +35,7 @@ class TestCase extends BaseTestCase
      */
     protected function getEnvironmentSetUp($app): void
     {
+        $app['config']->set('app.debug', true);
         $app['config']->set('app.key', 'base64:RygUQvaR926QuH4d5G6ZDf9ToJEEeO2p8qDSCq6emPk=');
         $app['config']->set('database.default', 'testbench');
         $app['config']->set('database.connections.testbench', [

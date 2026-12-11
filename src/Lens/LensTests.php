@@ -55,7 +55,7 @@ final class LensTests implements Extension
 
     public static function start(Test $test): void
     {
-        if (Lens::recording()) {
+        if (Lens::recording() || ! Lens::debug()) {
             return;
         }
 

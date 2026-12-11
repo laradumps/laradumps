@@ -166,6 +166,11 @@ final class LensInspector
         return null;
     }
 
+    public static function notFound(string $id): string
+    {
+        return "No request {$id}. Lens keeps each page 10 minutes after its last request: list them with lens:requests.";
+    }
+
     public static function number(mixed $value): float
     {
         return is_numeric($value) ? (float) $value : 0.0;

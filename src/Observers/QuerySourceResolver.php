@@ -20,10 +20,12 @@ final class QuerySourceResolver
         '/vendor/laravel/framework/src/Illuminate/Collections/',
         '/vendor/laravel/framework/src/Illuminate/Foundation/Exceptions/',
         '/vendor/barryvdh/laravel-debugbar/',
+        '/vendor/fruitcake/laravel-debugbar/',
+        '/vendor/laravel/telescope/',
+        '/vendor/laravel/pulse/',
+        '/vendor/itsgoingd/clockwork/',
         '/vendor/laradumps/',
     ];
-
-    private const string DEBUGBAR_PATH = '/vendor/barryvdh/laravel-debugbar/src/';
 
     private const array PIPELINE_CLASSES = [Pipeline::class, RoutingPipeline::class];
 
@@ -109,7 +111,7 @@ final class QuerySourceResolver
             return null;
         }
 
-        if (self::isDebugbarInternal($file)) {
+        if (DebugToolFrames::of($file) !== null) {
             return false;
         }
 
@@ -130,11 +132,6 @@ final class QuerySourceResolver
         }
 
         return $isWindows ? str_replace('\\', '/', $frame['file']) : $frame['file'];
-    }
-
-    private static function isDebugbarInternal(string $file): bool
-    {
-        return str_contains($file, self::DEBUGBAR_PATH) && ! str_contains($file, self::DEBUGBAR_PATH.'Middleware/');
     }
 
     /** @param list<string> $skipped */

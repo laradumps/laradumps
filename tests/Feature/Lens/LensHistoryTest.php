@@ -2,6 +2,7 @@
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Config as LaravelConfig;
+use LaraDumps\LaraDumps\LaraDumpsServiceProvider;
 use LaraDumps\LaraDumps\Lens\{Lens, LensHistory, LensMiddleware, LensStore, LensStoreMaintenance};
 use Symfony\Component\HttpFoundation\JsonResponse;
 
@@ -47,14 +48,50 @@ it('keeps the history when page files expire', function () {
     expect(LensHistory::find(['old']))->toHaveCount(1);
 });
 
-it('records every request the middleware stores', function () {
+function historyRun(): void
+{
     $middleware = new LensMiddleware();
     $request = Request::create('http://localhost/api/orders', 'GET');
     $response = $middleware->handle($request, fn () => new JsonResponse(['ok' => true]));
     $middleware->terminate($request, $response);
     app()->terminate();
+}
 
-    expect(LensHistory::search(['text' => '/api/orders']))->toHaveCount(1);
+it('records every request the middleware stores once History is on', function () {
+    withLensYaml('    history: true', function () {
+        historyRun();
+
+        expect(LensHistory::enabled())->toBeTrue()
+            ->and(LensHistory::search(['text' => '/api/orders']))->toHaveCount(1);
+    });
+});
+
+it('keeps History off by default: nothing written, endpoints and lookups closed', function () {
+    withLensYaml('    cache: true', function () {
+        historyRun();
+        expect(LensHistory::enabled())->toBeFalse()
+            ->and(is_file(LensHistory::file()))->toBeFalse();
+
+        LensHistory::append(historyRecord('old', '/api/orders', 200, time()));
+        expect(LensHistory::lookup(['old']))->toBe([])
+            ->and(LensHistory::find(['old']))->toHaveCount(1);
+
+        (new LaraDumpsServiceProvider(app()))->registerLensRoutes();
+        $page = bin2hex(random_bytes(16));
+        LensStore::open($page);
+        $token = Lens::token($page, LENS_BROWSER);
+        $this->withCredentials()->withUnencryptedCookie(Lens::BROWSER_COOKIE, LENS_BROWSER);
+
+        $this->get("/_laradumps/lens/pages/$page/history?token=$token")->assertNotFound();
+        $this->delete("/_laradumps/lens/pages/$page/history?token=$token")->assertNotFound();
+        $this->get("/_laradumps/lens/pages/$page/records?token=$token&ids=old")->assertOk()->assertJsonPath('requests', []);
+        expect(is_file(LensHistory::file()))->toBeTrue();
+
+        $this->postJson("/_laradumps/lens/pages/$page/observers?token=$token", ['observer' => 'history', 'enabled' => true])
+            ->assertOk()->assertJsonPath('observers.history', true);
+        $this->get("/_laradumps/lens/pages/$page/history?token=$token")->assertOk()->assertJsonPath('requests.0.id', 'old');
+        $this->get("/_laradumps/lens/pages/$page/records?token=$token&ids=old")->assertOk()->assertJsonPath('requests.0.id', 'old');
+    });
 });
 
 it('drops requests older than the cutoff and keeps the rest', function () {

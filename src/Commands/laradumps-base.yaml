@@ -56,3 +56,4 @@ lens:
     views: false
     notifications: false
     request: false
+    history: false
