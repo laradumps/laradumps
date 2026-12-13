@@ -56,6 +56,11 @@ class QueryObserver extends BaseObserver
         }
     }
 
+    public function shouldObserve(string $key): bool
+    {
+        return $this->isEnabled($key) || (Lens::recording() && $this->lensWants($key));
+    }
+
     /** @api */
     public function enable(?string $label = ''): void
     {

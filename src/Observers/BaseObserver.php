@@ -34,6 +34,11 @@ class BaseObserver
         return $this->isEnabled($key) || Lens::recording();
     }
 
+    protected function lensWants(string $key): bool
+    {
+        return Config::offInTests() || Config::get("lens.observers.{$key}", true) !== false;
+    }
+
     protected function timed(Closure $work): Closure
     {
         return static function (...$args) use ($work): void {

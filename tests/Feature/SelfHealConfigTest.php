@@ -54,6 +54,7 @@ it('migrates a v1 config, keeps a backup and backfills missing keys using the re
             ->and($written['app']['observers']['profiler']['capture'])->toHaveKey('eloquent')
             ->and($written['app']['observers'])->not->toHaveKeys(['gate', 'cache', 'commands', 'scheduled_commands', 'livewire'])
             ->and($written['lens']['observers'])->toBe([
+                'queries' => true,
                 'gate' => false,
                 'cache' => false,
                 'commands' => false,

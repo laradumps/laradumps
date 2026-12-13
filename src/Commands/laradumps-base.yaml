@@ -45,6 +45,7 @@ lens:
   max_entries: 50
   max_total_entries: 300
   observers:
+    queries: true
     gate: false
     cache: false
     commands: false

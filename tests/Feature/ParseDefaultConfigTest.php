@@ -26,6 +26,7 @@ it('parses the config yaml base file: every observer with settings carries them'
             'max_entries' => 50,
             'max_total_entries' => 300,
             'observers' => [
+                'queries' => true,
                 'gate' => false,
                 'cache' => false,
                 'commands' => false,

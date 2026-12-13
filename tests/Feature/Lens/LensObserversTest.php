@@ -383,3 +383,17 @@ it('switches debug tools off from the Lens cookie and reports them as off', func
 
     LensDebugTools::reset();
 });
+
+it('skips queries for Lens when lens.observers.queries is off, and records them when on', function () {
+    $count = function (string $flag): int {
+        return withLensYaml("    queries: {$flag}", function (): int {
+            Lens::begin('req_lens_queries');
+            DB::select('select 1');
+
+            return count(Lens::end()['payloads'] ?? []);
+        });
+    };
+
+    expect($count('false'))->toBe(0)
+        ->and($count('true'))->toBe(1);
+});
