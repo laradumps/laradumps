@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Http\Request;
 use LaraDumps\LaraDumps\Lens\Lens;
 use LaraDumps\LaraDumps\Observers\QueryCallSite;
 use LaraDumps\LaraDumpsCore\Actions\Config;
@@ -296,3 +297,16 @@ it('stamps every recorded payload, queries included, with its offset from the ti
         ->and($payloads[1]['t'])->toBeFloat()
         ->and($payloads[1]['t'])->toBeGreaterThanOrEqual($payloads[0]['t']);
 });
+
+it('ignores a local Host header on a site whose own URL is public', function (string $spoofed) {
+    $request = Request::create('http://'.$spoofed.'/checkout', 'GET', server: ['REMOTE_ADDR' => '203.0.113.10']);
+
+    config(['app.url' => 'https://shop.example.com']);
+    expect(Lens::allowedRequest($request))->toBeFalse();
+
+    config(['app.url' => null]);
+    expect(Lens::allowedRequest($request))->toBeFalse();
+
+    config(['app.url' => 'http://shop.test']);
+    expect(Lens::allowedRequest($request))->toBeTrue();
+})->with(['localhost', '127.0.0.1', 'anything.test', 'anything.localhost']);

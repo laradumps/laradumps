@@ -127,14 +127,27 @@ final class LensSecurity
         $host = strtolower(is_string($rawHost) ? $rawHost : '');
         $host = preg_replace('/:\d+$/', '', $host) ?? $host;
 
-        if (self::isLocalHost($host)) {
-            return true;
-        }
-
         /** @var list<string> $allowedHosts */
         $allowedHosts = (array) Config::get('lens.hosts', []);
 
-        return in_array($host, $allowedHosts, true);
+        if (in_array($host, $allowedHosts, true)) {
+            return true;
+        }
+
+        // The Host header is the client's word: a local name counts only on an app whose own URL is local.
+        return self::isLocalHost($host) && self::appUrlIsLocal();
+    }
+
+    private static function appUrlIsLocal(): bool
+    {
+        try {
+            $url = config('app.url');
+        } catch (\Throwable) {
+            return false;
+        }
+        $host = is_string($url) ? parse_url($url, PHP_URL_HOST) : null;
+
+        return is_string($host) && self::isLocalHost(strtolower($host));
     }
 
     public static function assetHash(string $file): string

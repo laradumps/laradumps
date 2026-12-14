@@ -286,6 +286,13 @@ it('hides every Lens route from hosts that are not local or listed', function (s
     '/_laradumps/lens/pages/'.str_repeat('a', 32).'?token=x',
 ]);
 
+it('hides Lens from a spoofed localhost Host on a site whose APP_URL is public', function () {
+    config(['app.url' => 'https://shop.example.com']);
+
+    $this->get('http://localhost/_laradumps/lens/tab')->assertStatus(404);
+    $this->get('http://shop.test/_laradumps/lens/app.js')->assertStatus(404);
+});
+
 it('asks crawlers not to index Lens routes', function () {
     $response = $this->get('/_laradumps/lens/tab')
         ->assertStatus(200)
