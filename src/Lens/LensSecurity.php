@@ -134,18 +134,16 @@ final class LensSecurity
             return true;
         }
 
-        // The Host header is the client's word: a local name counts only on an app whose own URL is local.
         return self::isLocalHost($host) && self::appUrlIsLocal();
     }
 
     private static function appUrlIsLocal(): bool
     {
         try {
-            $url = config('app.url');
+            $host = parse_url(config()->string('app.url'), PHP_URL_HOST);
         } catch (\Throwable) {
             return false;
         }
-        $host = is_string($url) ? parse_url($url, PHP_URL_HOST) : null;
 
         return is_string($host) && self::isLocalHost(strtolower($host));
     }
