@@ -33,7 +33,7 @@ final class LensUpdateRunner
 
         @unlink(LensUpdates::path('update.exit'));
         @file_put_contents(LensUpdates::path('update.log'), '');
-        @file_put_contents(LensUpdates::path('update.json'), (string) json_encode(['started_at' => time()]), LOCK_EX);
+        @file_put_contents(LensUpdates::path('update.json'), json_encode(['started_at' => time()]), LOCK_EX);
 
         $script = sprintf(
             'cd %s && %s%s update %s -W --no-interaction --no-ansi > %s 2>&1; echo $? > %s',
