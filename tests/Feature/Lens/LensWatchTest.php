@@ -102,7 +102,7 @@ it('prints the backlog once, then only new requests, as escaped lines', function
         ->and(LensWatchFeed::fresh($seen))->toBe([]);
 
     $line = LensWatchFeed::line(watchRecord('rec_tag', [], ['path' => "/x<error>\e[2J"]));
-    expect($line)->toContain('/x\\<error>')->not->toContain("\e");
+    expect($line)->toContain('/x\\<error\\>')->not->toContain("\e");
 });
 
 it('runs lens:watch --once in line mode', function () {
@@ -187,7 +187,7 @@ it('adds a lens tab to php artisan dev unless lens.dev_tab is false', function (
 
     try {
         $commands->setValue(null, []);
-        (new LaraDumpsServiceProvider(app()))->registerDevTab();
+        withLensYaml('    queries: true', fn () => (new LaraDumpsServiceProvider(app()))->registerDevTab());
         $lens = collect(DevCommands::commands())->firstWhere('name', 'lens');
         expect($lens['command'] ?? null)->toBe('php artisan lens:watch');
 
