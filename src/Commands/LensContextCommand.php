@@ -6,6 +6,7 @@ namespace LaraDumps\LaraDumps\Commands;
 
 use Illuminate\Console\Command;
 use LaraDumps\LaraDumps\Lens\{LensContext, LensInspector};
+use LaraDumps\LaraDumps\Support\Worktree;
 use Symfony\Component\Console\Attribute\AsCommand;
 
 #[AsCommand(name: 'lens:context', description: 'Print what LaraDumps Lens recorded for a request as one Markdown report for an AI agent')]
@@ -17,6 +18,10 @@ class LensContextCommand extends Command
 
     public function handle(): int
     {
+        if (Worktree::warnLensOff($this)) {
+            return self::FAILURE;
+        }
+
         $id = is_string($this->argument('id')) ? $this->argument('id') : 'latest';
         $record = LensInspector::find($id);
         if ($record === null) {

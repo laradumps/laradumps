@@ -4,6 +4,7 @@ namespace LaraDumps\LaraDumps\Commands;
 
 use Illuminate\Console\Command;
 use LaraDumps\LaraDumps\Lens\{LensBaselines, LensCompare, LensInspector};
+use LaraDumps\LaraDumps\Support\Worktree;
 use Symfony\Component\Console\Attribute\AsCommand;
 
 #[AsCommand(name: 'lens:compare', description: 'Compare the latest run of a route with its LaraDumps Lens baseline, as Markdown')]
@@ -15,6 +16,10 @@ class LensCompareCommand extends Command
 
     public function handle(): int
     {
+        if (Worktree::warnLensOff($this)) {
+            return self::FAILURE;
+        }
+
         $records = LensInspector::records();
         $route = $this->argument('route');
         $key = is_string($route) && $route !== '' ? self::key($route) : LensBaselines::keyOf($records[0] ?? []);

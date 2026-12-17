@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace LaraDumps\LaraDumps\Lens;
 
+use LaraDumps\LaraDumps\Support\Worktree;
+
 final class LensGit
 {
     /** @return null|array{branch: ?string, commit: ?string} */
@@ -13,7 +15,7 @@ final class LensGit
         $git = $base.DIRECTORY_SEPARATOR.'.git';
 
         if (is_file($git)) {
-            $git = self::resolveGitDir($base, $git);
+            $git = Worktree::gitDir($base, $git);
             if ($git === null) {
                 return null;
             }
@@ -34,21 +36,6 @@ final class LensGit
             'branch' => str_starts_with($ref, 'refs/heads/') ? substr($ref, 11) : $ref,
             'commit' => self::resolve($git, $ref),
         ];
-    }
-
-    private static function resolveGitDir(string $base, string $git): ?string
-    {
-        $pointer = trim((string) @file_get_contents($git));
-        if (! str_starts_with($pointer, 'gitdir:')) {
-            return null;
-        }
-
-        $target = trim(substr($pointer, 7));
-        if (! str_starts_with($target, '/') && preg_match('/^[A-Za-z]:[\\\\\/]/', $target) !== 1) {
-            return $base.DIRECTORY_SEPARATOR.$target;
-        }
-
-        return $target;
     }
 
     private static function resolve(string $git, string $ref): ?string

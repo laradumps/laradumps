@@ -4,6 +4,7 @@ namespace LaraDumps\LaraDumps\Commands;
 
 use Illuminate\Console\Command;
 use LaraDumps\LaraDumps\Lens\{LensBaselines, LensInspector};
+use LaraDumps\LaraDumps\Support\Worktree;
 use Symfony\Component\Console\Attribute\AsCommand;
 
 #[AsCommand(name: 'lens:requests', description: 'List the requests LaraDumps Lens recorded, newest first')]
@@ -16,6 +17,10 @@ class LensRequestsCommand extends Command
 
     public function handle(): int
     {
+        if (Worktree::warnLensOff($this)) {
+            return self::FAILURE;
+        }
+
         $route = $this->option('route');
         $issuesOnly = $this->option('issues') === true;
         $limit = max(1, (int) (is_numeric($this->option('max')) ? $this->option('max') : 20));

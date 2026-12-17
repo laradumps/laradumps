@@ -32,7 +32,7 @@ use LaraDumps\LaraDumps\Observers\{BrainObserver,
     ScheduledCommandObserver,
     ViewObserver};
 use LaraDumps\LaraDumps\Profile\ProfileManager;
-use LaraDumps\LaraDumps\Support\{JobContext, MacroRegistrar, ModelCaster};
+use LaraDumps\LaraDumps\Support\{JobContext, MacroRegistrar, ModelCaster, Worktree};
 use LaraDumps\LaraDumpsCore\Actions\{Config, WireEncoder};
 use LaraDumps\LaraDumpsCore\Dispatcher\{Buffer, Capture};
 use LaraDumps\LaraDumpsCore\Payloads\Payload;
@@ -53,11 +53,14 @@ class LaraDumpsServiceProvider extends ServiceProvider
 
         $this->createDirectives();
 
-        $this->bootObservers();
+        // In a linked git worktree only explicit ds() calls are sent: no observers, no Lens.
+        if (! Worktree::off()) {
+            $this->bootObservers();
 
-        $this->bootPlugins();
+            $this->bootPlugins();
 
-        $this->bootLens();
+            $this->bootLens();
+        }
 
         $this->commands([InitCommand::class, CheckCommand::class, LensRequestsCommand::class, LensQueriesCommand::class, LensCompareCommand::class, LensContextCommand::class, LensInstallCommand::class]);
 

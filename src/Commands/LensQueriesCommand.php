@@ -4,6 +4,7 @@ namespace LaraDumps\LaraDumps\Commands;
 
 use Illuminate\Console\Command;
 use LaraDumps\LaraDumps\Lens\{LensBaselines, LensCompare, LensInspector, LensQueryShapes};
+use LaraDumps\LaraDumps\Support\Worktree;
 use LaraDumps\LaraDumpsCore\Actions\Config;
 use Symfony\Component\Console\Attribute\AsCommand;
 
@@ -18,6 +19,10 @@ class LensQueriesCommand extends Command
 
     public function handle(): int
     {
+        if (Worktree::warnLensOff($this)) {
+            return self::FAILURE;
+        }
+
         $id = is_string($this->argument('id')) ? $this->argument('id') : 'latest';
         $record = LensInspector::find($id);
         if ($record === null) {
