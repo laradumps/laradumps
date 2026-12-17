@@ -1,8 +1,7 @@
 <?php
 
 use Illuminate\Foundation\DevCommands;
-use LaraDumps\LaraDumps\LaraDumpsServiceProvider;
-use LaraDumps\LaraDumps\Lens\{LensStore, LensWatchFeed, LensWatchFrame, LensWatchScreen};
+use LaraDumps\LaraDumps\Lens\{LensDevTab, LensStore, LensWatchFeed, LensWatchFrame, LensWatchScreen};
 use LaraDumps\LaraDumpsCore\Actions\WireEncoder;
 use Laravel\Prompts\Key;
 
@@ -187,12 +186,12 @@ it('adds a lens tab to php artisan dev unless lens.dev_tab is false', function (
 
     try {
         $commands->setValue(null, []);
-        withLensYaml('    queries: true', fn () => (new LaraDumpsServiceProvider(app()))->registerDevTab());
+        withLensYaml('    queries: true', LensDevTab::register(...));
         $lens = collect(DevCommands::commands())->firstWhere('name', 'lens');
         expect($lens['command'] ?? null)->toBe('php artisan lens:watch');
 
         $commands->setValue(null, []);
-        withLensYaml("    queries: true\n  dev_tab: false", fn () => (new LaraDumpsServiceProvider(app()))->registerDevTab());
+        withLensYaml("    queries: true\n  dev_tab: false", LensDevTab::register(...));
         expect(collect(DevCommands::commands())->firstWhere('name', 'lens'))->toBeNull();
     } finally {
         $commands->setValue(null, $before);

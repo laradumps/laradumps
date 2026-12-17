@@ -108,12 +108,7 @@ final class LensWatchRows
         $rows = [];
 
         foreach ($records as $record) {
-            $payloads = is_array($record['payloads'] ?? null) ? $record['payloads'] : [];
-            foreach (array_reverse($payloads) as $payload) {
-                if (is_array($payload) && ($payload['type'] ?? null) !== 'livewire_state' && Lens::tabOf($payload['type'] ?? null) === 'dumps') {
-                    $rows[] = self::dumpRow($record, $payload);
-                }
-            }
+            $rows = [...$rows, ...self::dumpRows($record)];
 
             if (count($rows) >= LensWatchFeed::MAX_ROWS) {
                 break;
@@ -186,6 +181,26 @@ final class LensWatchRows
                 'c: copy lens:context '.$shape['request'],
             ],
         ];
+    }
+
+    /**
+     * The dump-like payloads of one record, newest first.
+     *
+     * @param  array<string, mixed>  $record
+     * @return list<WatchRow>
+     */
+    private static function dumpRows(array $record): array
+    {
+        $rows = [];
+        $payloads = is_array($record['payloads'] ?? null) ? $record['payloads'] : [];
+
+        foreach (array_reverse($payloads) as $payload) {
+            if (is_array($payload) && ($payload['type'] ?? null) !== 'livewire_state' && Lens::tabOf($payload['type'] ?? null) === 'dumps') {
+                $rows[] = self::dumpRow($record, $payload);
+            }
+        }
+
+        return $rows;
     }
 
     /**

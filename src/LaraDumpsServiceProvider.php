@@ -4,14 +4,13 @@ namespace LaraDumps\LaraDumps;
 
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Foundation\DevCommands;
 use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Routing\Events\{PreparingResponse, ResponsePrepared, RouteMatched};
 use Illuminate\Support\Facades\{App, Blade, Event, Route};
 use Illuminate\Support\ServiceProvider;
 use LaraDumps\LaraDumps\Actions\DefaultConfig;
 use LaraDumps\LaraDumps\Commands\{CheckCommand, InitCommand, LensCompareCommand, LensContextCommand, LensInstallCommand, LensQueriesCommand, LensRequestsCommand, LensWatchCommand};
-use LaraDumps\LaraDumps\Lens\{Lens, LensConsole, LensController, LensGuard, LensJobs, LensMiddleware, LensPluginDiscovery, LensPlugins};
+use LaraDumps\LaraDumps\Lens\{Lens, LensConsole, LensController, LensDevTab, LensGuard, LensJobs, LensMiddleware, LensPluginDiscovery, LensPlugins};
 use LaraDumps\LaraDumps\Lens\Plugins\{BrainPlugin, InertiaPlugin, LivewirePlugin, PermissionsPlugin};
 use LaraDumps\LaraDumps\Middleware\ProfileMiddleware;
 use LaraDumps\LaraDumps\Observers\{BrainObserver,
@@ -178,7 +177,7 @@ class LaraDumpsServiceProvider extends ServiceProvider
             LensConsole::register();
         }
 
-        $this->registerDevTab();
+        LensDevTab::register();
 
         if (! Lens::enabled()) {
             return;
@@ -191,19 +190,6 @@ class LaraDumpsServiceProvider extends ServiceProvider
         }
 
         $this->registerLensRoutes();
-    }
-
-    /**
-     * Adds a "lens" tab to php artisan dev (Laravel 13+), running lens:watch in line mode.
-     * Only when Lens can record (APP_DEBUG on, lens.enabled not false); lens.dev_tab: false in laradumps.yaml turns it off.
-     */
-    public function registerDevTab(): void
-    {
-        if (! class_exists(DevCommands::class) || Config::get('lens.dev_tab', true) === false) {
-            return;
-        }
-
-        DevCommands::artisan('lens:watch', 'lens')->purple();
     }
 
     private function bootPlugins(): void
