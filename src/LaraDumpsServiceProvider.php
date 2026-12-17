@@ -3,8 +3,8 @@
 namespace LaraDumps\LaraDumps;
 
 use Illuminate\Contracts\Http\Kernel;
-use Illuminate\Foundation\DevCommands;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\DevCommands;
 use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Routing\Events\{PreparingResponse, ResponsePrepared, RouteMatched};
 use Illuminate\Support\Facades\{App, Blade, Event, Route};
@@ -199,7 +199,7 @@ class LaraDumpsServiceProvider extends ServiceProvider
      */
     public function registerDevTab(): void
     {
-        if (! class_exists('Illuminate\\Foundation\\DevCommands') || Config::get('lens.dev_tab', true) === false) {
+        if (! class_exists(DevCommands::class) || Config::get('lens.dev_tab', true) === false) {
             return;
         }
 

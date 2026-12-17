@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Foundation\DevCommands;
 use LaraDumps\LaraDumps\LaraDumpsServiceProvider;
 use LaraDumps\LaraDumps\Lens\{LensStore, LensWatchFeed, LensWatchFrame, LensWatchScreen};
 use LaraDumps\LaraDumpsCore\Actions\WireEncoder;
@@ -177,22 +178,22 @@ it('draws a frame that fits the terminal, side by side or stacked', function (in
 })->with([80, 140]);
 
 it('adds a lens tab to php artisan dev unless lens.dev_tab is false', function () {
-    if (! class_exists('Illuminate\Foundation\DevCommands')) {
+    if (! class_exists(DevCommands::class)) {
         $this->markTestSkipped('php artisan dev needs Laravel 13.');
     }
 
-    $commands = new ReflectionProperty('Illuminate\Foundation\DevCommands', 'commands');
+    $commands = new ReflectionProperty(DevCommands::class, 'commands');
     $before = $commands->getValue();
 
     try {
         $commands->setValue(null, []);
         (new LaraDumpsServiceProvider(app()))->registerDevTab();
-        $lens = collect(Illuminate\Foundation\DevCommands::commands())->firstWhere('name', 'lens');
+        $lens = collect(DevCommands::commands())->firstWhere('name', 'lens');
         expect($lens['command'] ?? null)->toBe('php artisan lens:watch');
 
         $commands->setValue(null, []);
         withLensYaml("    queries: true\n  dev_tab: false", fn () => (new LaraDumpsServiceProvider(app()))->registerDevTab());
-        expect(collect(Illuminate\Foundation\DevCommands::commands())->firstWhere('name', 'lens'))->toBeNull();
+        expect(collect(DevCommands::commands())->firstWhere('name', 'lens'))->toBeNull();
     } finally {
         $commands->setValue(null, $before);
     }
