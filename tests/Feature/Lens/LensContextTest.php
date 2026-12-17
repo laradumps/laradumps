@@ -39,7 +39,7 @@ function contextRecord(string $id, array $payloads, array $extra = []): array
         'method' => 'GET',
         'path' => '/orders/42',
         'route_uri' => 'orders/{order}',
-        'action' => LensContextCommand::class.'@handle',
+        'action' => LensContextCommand::class.'@read',
         'git' => ['branch' => 'main', 'commit' => str_repeat('a', 40)],
         'status' => 500,
         'duration_ms' => 212.4,
@@ -72,7 +72,7 @@ it('prints the latest request as one Markdown report', function () {
     expect($report)
         ->toStartWith('# Lens context · GET /orders/42 · req rec_new · ')
         ->toContain('- Status: 500 · 212.4 ms · git main @ aaaaaaa')
-        ->toMatch('/- Route: orders\/\{order\} → .+LensContextCommand@handle \(.+LensContextCommand\.php:\d+\)/')
+        ->toMatch('/- Route: orders\/\{order\} → .+LensContextCommand@read \(.+LensContextCommand\.php:\d+\)/')
         ->toContain('- Summary: 3 queries (4.5 ms) · N+1 ×1 · 1 dumps')
         ->toContain("## Exception · DivisionByZeroError · item e1\nDivision by zero\nAt app/Services/Totals.php:18\n- App\\Services\\Totals->sum()")
         ->toContain("## Query ×2 · 3 ms · N+1 · item q1\n/app/OrderController.php:31\n```sql\nselect * from items where order_id = ?")
