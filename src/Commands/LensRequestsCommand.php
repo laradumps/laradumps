@@ -2,19 +2,18 @@
 
 namespace LaraDumps\LaraDumps\Commands;
 
-use Illuminate\Console\Command;
 use LaraDumps\LaraDumps\Lens\{LensBaselines, LensInspector};
 use Symfony\Component\Console\Attribute\AsCommand;
 
 #[AsCommand(name: 'lens:requests', description: 'List the requests LaraDumps Lens recorded, newest first')]
-class LensRequestsCommand extends Command
+class LensRequestsCommand extends LensReadCommand
 {
     protected $signature = 'lens:requests
         {--route= : A method and route like "GET /orders", or a path pattern like "/api/*"}
         {--issues : Only requests with an N+1, a failed query, an error status, 50+ queries or 1 s+}
         {--max=20 : How many to show}';
 
-    public function handle(): int
+    protected function read(): int
     {
         $route = $this->option('route');
         $issuesOnly = $this->option('issues') === true;

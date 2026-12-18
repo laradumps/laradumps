@@ -2,13 +2,12 @@
 
 namespace LaraDumps\LaraDumps\Commands;
 
-use Illuminate\Console\Command;
 use LaraDumps\LaraDumps\Lens\{LensBaselines, LensCompare, LensInspector, LensQueryShapes};
 use LaraDumps\LaraDumpsCore\Actions\Config;
 use Symfony\Component\Console\Attribute\AsCommand;
 
 #[AsCommand(name: 'lens:queries', description: 'Show the queries LaraDumps Lens recorded for a request, grouped by SQL shape')]
-class LensQueriesCommand extends Command
+class LensQueriesCommand extends LensReadCommand
 {
     protected $signature = 'lens:queries
         {id=latest : A request id from lens:requests, or "latest"}
@@ -16,7 +15,7 @@ class LensQueriesCommand extends Command
         {--explain : With --shape, run EXPLAIN on it and list the table\'s indexes}
         {--full : Print the whole SQL instead of cutting long statements}';
 
-    public function handle(): int
+    protected function read(): int
     {
         $id = is_string($this->argument('id')) ? $this->argument('id') : 'latest';
         $record = LensInspector::find($id);

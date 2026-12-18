@@ -2,18 +2,17 @@
 
 namespace LaraDumps\LaraDumps\Commands;
 
-use Illuminate\Console\Command;
 use LaraDumps\LaraDumps\Lens\{LensBaselines, LensCompare, LensInspector};
 use Symfony\Component\Console\Attribute\AsCommand;
 
 #[AsCommand(name: 'lens:compare', description: 'Compare the latest run of a route with its LaraDumps Lens baseline, as Markdown')]
-class LensCompareCommand extends Command
+class LensCompareCommand extends LensReadCommand
 {
     protected $signature = 'lens:compare
         {route? : A method and route like "GET /orders" or just "/orders"; the latest request\'s route when left out}
         {--json : Print the comparison as JSON}';
 
-    public function handle(): int
+    protected function read(): int
     {
         $records = LensInspector::records();
         $route = $this->argument('route');

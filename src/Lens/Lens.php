@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace LaraDumps\LaraDumps\Lens;
 
 use Illuminate\Http\Request;
+use LaraDumps\LaraDumps\Support\Worktree;
 use LaraDumps\LaraDumpsCore\Actions\Config;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -487,6 +488,7 @@ final class Lens
     public static function enabledForWorker(): bool
     {
         return self::debug()
+            && ! Worktree::off()
             && Config::get('lens.enabled', true) !== false;
     }
 
@@ -501,6 +503,7 @@ final class Lens
         return self::$enabledCache = self::debug()
             && ! $app->runningInConsole()
             && ! $app->runningUnitTests()
+            && ! Worktree::off()
             && Config::get('lens.enabled', true) !== false;
     }
 

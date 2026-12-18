@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace LaraDumps\LaraDumps\Commands;
 
 use Illuminate\Console\Command;
+use LaraDumps\LaraDumps\Support\Worktree;
 use LaraDumps\LaraDumpsCore\Actions\Config;
 use Symfony\Component\Console\Attribute\AsCommand;
 
@@ -19,6 +20,7 @@ class CheckCommand extends Command
         $this->components->twoColumnDetail('laradumps.yaml', $exists ? '<info>found</info> '.Config::path() : '<error>not found</error> run php artisan ds:init');
 
         $reached = $this->renderDesktopStatus();
+        $this->renderWorktreeStatus();
         $this->renderLensStatus();
 
         $observers = array_filter(array_keys((array) Config::get('lens.observers', [])), fn (mixed $name): bool => is_string($name) && Config::lensObserver($name));
@@ -48,9 +50,24 @@ class CheckCommand extends Command
         return $reached;
     }
 
+    private function renderWorktreeStatus(): void
+    {
+        if (! Worktree::linked(base_path())) {
+            return;
+        }
+
+        $status = Worktree::allowed()
+            ? '<info>on</info> '.Worktree::ENV.' is true'
+            : '<comment>off</comment> only ds() calls are sent. Set '.Worktree::ENV.'=true in this worktree\'s .env to turn it on';
+
+        $this->components->twoColumnDetail('Git worktree', $status);
+    }
+
     private function renderLensStatus(): void
     {
-        if (config('app.debug') !== true) {
+        if (Worktree::off()) {
+            $lens = '<comment>off</comment> git worktree';
+        } elseif (config('app.debug') !== true) {
             $lens = '<comment>off</comment> APP_DEBUG is not true';
         } elseif (Config::get('lens.enabled', true) === false) {
             $lens = '<comment>off</comment> lens.enabled is false (laradumps.yaml or LARADUMPS_LENS)';

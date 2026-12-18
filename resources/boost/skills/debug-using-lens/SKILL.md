@@ -5,8 +5,14 @@ description: >
   in a Laravel app with LaraDumps Lens, by reading what Lens recorded through Artisan commands. Use it whenever
   the user pastes a "Lens:" report or a "Lens context" block, mentions Lens or a baseline, or asks why a page got
   slower, runs more queries or throws.
-compatibility: Requires laradumps/laradumps with Lens and APP_DEBUG=true. With Sail, run the commands with `vendor/bin/sail artisan`.
+compatibility: Requires laradumps/laradumps with Lens and APP_DEBUG=true, outside a git worktree (see Git worktrees). With Sail, run the commands with `vendor/bin/sail artisan`.
 ---
+
+## Git worktrees
+
+In a git worktree that is not the main checkout (one made with `git worktree add`), LaraDumps turns itself off: Lens records nothing and the automatic observers (queries, logs, jobs and the rest) do not run. Only explicit `ds()` calls still reach the desktop app. The `lens:*` commands then exit with 1 and say so, and `php artisan ds:check` shows `Git worktree: off`.
+
+Do not turn it on yourself. Several worktrees running at once with Lens and every observer on can use a lot of CPU, memory and disk. Tell the user that Lens is off in this worktree, and debug with `ds()` or in the main checkout. Only the user turns it on, with `LARADUMPS_WORKTREE=true` in that worktree's `.env`.
 
 ## Pasted "Lens context" block
 

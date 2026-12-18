@@ -31,5 +31,6 @@ return [
     */
     'env' => [
         'LARADUMPS_DISPATCHER' => env('LARADUMPS_DISPATCHER'),
+        'LARADUMPS_WORKTREE' => env('LARADUMPS_WORKTREE'),
     ],
 ];
