@@ -17,6 +17,7 @@
         "illuminate/support": "^11.0 || ^12.0 || ^13.0",
         "illuminate/mail": "^11.0 || ^12.0 || ^13.0",
         "illuminate/events": "^11.0 || ^12.0 || ^13.0",
+        "laravel/prompts": "^0.3.0",
         "laradumps/laradumps-core": "5.x-dev"
     },
     "require-dev": {

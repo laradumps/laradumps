@@ -9,8 +9,8 @@ use Illuminate\Routing\Events\{PreparingResponse, ResponsePrepared, RouteMatched
 use Illuminate\Support\Facades\{App, Blade, Event, Route};
 use Illuminate\Support\ServiceProvider;
 use LaraDumps\LaraDumps\Actions\DefaultConfig;
-use LaraDumps\LaraDumps\Commands\{CheckCommand, InitCommand, LensCompareCommand, LensContextCommand, LensInstallCommand, LensQueriesCommand, LensRequestsCommand};
-use LaraDumps\LaraDumps\Lens\{Lens, LensConsole, LensController, LensGuard, LensJobs, LensMiddleware, LensPluginDiscovery, LensPlugins};
+use LaraDumps\LaraDumps\Commands\{CheckCommand, InitCommand, LensCompareCommand, LensContextCommand, LensInstallCommand, LensQueriesCommand, LensRequestsCommand, LensWatchCommand};
+use LaraDumps\LaraDumps\Lens\{Lens, LensConsole, LensController, LensDevTab, LensGuard, LensJobs, LensMiddleware, LensPluginDiscovery, LensPlugins};
 use LaraDumps\LaraDumps\Lens\Plugins\{BrainPlugin, InertiaPlugin, LivewirePlugin, PermissionsPlugin};
 use LaraDumps\LaraDumps\Middleware\ProfileMiddleware;
 use LaraDumps\LaraDumps\Observers\{BrainObserver,
@@ -62,7 +62,7 @@ class LaraDumpsServiceProvider extends ServiceProvider
             $this->bootLens();
         }
 
-        $this->commands([InitCommand::class, CheckCommand::class, LensRequestsCommand::class, LensQueriesCommand::class, LensCompareCommand::class, LensContextCommand::class, LensInstallCommand::class]);
+        $this->commands([InitCommand::class, CheckCommand::class, LensRequestsCommand::class, LensQueriesCommand::class, LensCompareCommand::class, LensContextCommand::class, LensInstallCommand::class, LensWatchCommand::class]);
 
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'laradumps');
     }
@@ -179,6 +179,8 @@ class LaraDumpsServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole() && ! $this->app->runningUnitTests()) {
             LensConsole::register();
         }
+
+        LensDevTab::register();
 
         if (! Lens::enabled()) {
             return;
