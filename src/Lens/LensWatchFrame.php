@@ -11,7 +11,7 @@ use Laravel\Prompts\Concerns\Colors;
  *
  * @phpstan-import-type WatchRow from LensWatchFeed
  */
-final class LensWatchFrame
+final readonly class LensWatchFrame
 {
     use Colors;
 
@@ -24,7 +24,7 @@ final class LensWatchFrame
         'dumps' => [8, 0, 30],
     ];
 
-    public function __construct(private readonly LensWatchScreen $screen) {}
+    public function __construct(private LensWatchScreen $screen) {}
 
     public function render(int $cols, int $lines, string $title): string
     {
@@ -117,13 +117,13 @@ final class LensWatchFrame
         $tab = $this->screen->tab;
         $rows = $this->screen->rows();
         $cursor = $this->screen->cursor[$tab] ?? 0;
-        $widths = self::widths($tab, $width);
+        $widths = $this->widths($tab, $width);
         $visible = max(1, $height - 1);
         $start = max(0, min($cursor - intdiv($visible, 2), count($rows) - $visible));
-        $out = [$this->dim(self::fit(self::cells(LensWatchFeed::COLUMNS[$tab] ?? [], $widths), $width))];
+        $out = [$this->dim(self::fit($this->cells(LensWatchFeed::COLUMNS[$tab] ?? [], $widths), $width))];
 
         foreach (array_slice($rows, $start, $visible, true) as $i => $row) {
-            $line = self::fit(self::cells($row['cells'], $widths), $width);
+            $line = self::fit($this->cells($row['cells'], $widths), $width);
             $out[] = match (true) {
                 $i === $cursor => $this->inverse($line),
                 $row['problem'] => $this->yellow($line),
@@ -142,7 +142,7 @@ final class LensWatchFrame
     private function detailLines(int $width, int $height): array
     {
         $row = $this->screen->selected();
-        $lines = self::wrap($row === null ? [] : $row['detail'], $width);
+        $lines = $this->wrap($row === null ? [] : $row['detail'], $width);
 
         return array_map(static fn (string $line): string => self::fit($line, $width), array_slice(array_pad($lines, $height, ''), 0, $height));
     }
@@ -171,7 +171,7 @@ final class LensWatchFrame
     }
 
     /** @return list<int> */
-    private static function widths(string $tab, int $width): array
+    private function widths(string $tab, int $width): array
     {
         $fixed = self::WIDTHS[$tab] ?? [0];
         $flex = max(8, $width - array_sum($fixed) - (count($fixed) - 1));
@@ -183,7 +183,7 @@ final class LensWatchFrame
      * @param  list<string>  $cells
      * @param  list<int>  $widths
      */
-    private static function cells(array $cells, array $widths): string
+    private function cells(array $cells, array $widths): string
     {
         $out = [];
         foreach ($widths as $i => $w) {
@@ -197,7 +197,7 @@ final class LensWatchFrame
      * @param  list<string>  $lines
      * @return list<string>
      */
-    private static function wrap(array $lines, int $width): array
+    private function wrap(array $lines, int $width): array
     {
         $out = [];
 
