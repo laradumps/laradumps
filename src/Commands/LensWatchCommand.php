@@ -35,8 +35,14 @@ class LensWatchCommand extends Command
         $this->line('<fg=magenta>LaraDumps Lens</> is watching. Each request shows here; open one with php artisan lens:context {id}.');
 
         do {
-            foreach (LensWatchFeed::fresh($seen) as $line) {
+            $lines = LensWatchFeed::fresh($seen);
+            error_clear_last();
+            foreach ($lines as $line) {
                 $this->line($line);
+            }
+
+            if (error_get_last() !== null) {
+                return self::SUCCESS;
             }
 
             if (! $once) {

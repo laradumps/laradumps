@@ -59,7 +59,7 @@ it('builds one list per tab, newest first, with problems marked', function () {
 
     expect(array_column($data['requests'], 'id'))->toBe(['rec_slow', 'rec_ok'])
         ->and($data['requests'][0]['problem'])->toBeTrue()
-        ->and($data['requests'][0]['cells'][5])->toBe('N+1 ×1, status 500')
+        ->and($data['requests'][0]['cells'][5])->toBe('N+1 ×1')
         ->and($data['requests'][1]['problem'])->toBeFalse()
         ->and($data['requests'][0]['detail'])->toContain('Problems: N+1 ×1, status 500')
         ->and($data['queries'][0]['cells'])->toBe(['2', '5', 'select * from items where order_id = ?', '/app/OrderResource.php:27'])
@@ -68,6 +68,18 @@ it('builds one list per tab, newest first, with problems marked', function () {
         ->and(implode("\n", $data['dumps'][0]['detail']))->not->toContain('hunter2');
 
     expect(array_column(LensWatchFeed::snapshot('rec_ok')['queries'], 'id'))->toBe(['rec_ok']);
+});
+
+it('flags only 5xx statuses and dates records from another day', function () {
+    $yesterday = strtotime('yesterday 18:44:02');
+    LensStore::appendBackend(watchRecord('rec_404', [], ['status' => 404, 'started_at' => $yesterday]));
+
+    $row = LensWatchFeed::snapshot()['requests'][0];
+
+    expect($row['problem'])->toBeFalse()
+        ->and($row['cells'][0])->toBe(date('M j', $yesterday))
+        ->and($row['detail'][1])->toBe('id rec_404 · '.date('Y-m-d H:i:s', $yesterday))
+        ->and(LensWatchFeed::line(watchRecord('rec_404', [], ['started_at' => $yesterday])))->toStartWith(date('M j H:i:s', $yesterday).'  GET');
 });
 
 it('lists jobs from their status lines and records', function () {
@@ -174,7 +186,11 @@ it('draws a frame that fits the terminal, side by side or stacked', function (in
     foreach ($plain as $line) {
         expect(mb_strwidth($line))->toBeLessThanOrEqual($cols);
     }
-})->with([80, 140]);
+
+    if ($cols === 120) {
+        expect(implode("\n", $plain))->toContain('│ rec_slow');
+    }
+})->with([80, 120, 140]);
 
 it('adds a lens tab to php artisan dev unless lens.dev_tab is false', function () {
     if (! class_exists(DevCommands::class)) {

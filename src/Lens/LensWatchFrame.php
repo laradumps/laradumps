@@ -205,7 +205,9 @@ final readonly class LensWatchFrame
             $rest = self::clean(str_replace("\t", '    ', $line));
             do {
                 $part = mb_strimwidth($rest, 0, max(1, $width));
-                $out[] = $part;
+                $space = mb_strrpos($part, ' ');
+                $part = $part !== $rest && $space !== false && $space > 0 ? mb_substr($part, 0, $space + 1) : $part;
+                $out[] = rtrim($part);
                 $rest = mb_substr($rest, max(1, mb_strlen($part)));
             } while ($rest !== '');
         }

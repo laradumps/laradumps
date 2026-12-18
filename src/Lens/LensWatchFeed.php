@@ -79,7 +79,7 @@ final class LensWatchFeed
 
         $line = OutputFormatter::escape(LensWatchFrame::clean(sprintf(
             '%s  %s %s  %s  %s ms  %d q',
-            date('H:i:s', (int) LensInspector::number($record['started_at'] ?? 0)),
+            self::time($record['started_at'] ?? 0, true),
             LensContext::text($record['method'] ?? null),
             mb_strimwidth(LensContext::text($record['path'] ?? null), 0, 80, '…'),
             LensContext::text($snapshot['status']),
@@ -95,7 +95,7 @@ final class LensWatchFeed
     }
 
     /**
-     * The same checks as lens:requests --issues, as short labels.
+     * The checks of lens:requests --issues as short labels, where only a 5xx counts as an error status.
      *
      * @param  array<string, mixed>  $record
      * @return list<string>
@@ -112,10 +112,21 @@ final class LensWatchFeed
         return array_values(array_filter([
             $nPlusOne > 0 ? "N+1 ×{$nPlusOne}" : '',
             $failed > 0 ? "{$failed} failed ".($failed === 1 ? 'query' : 'queries') : '',
-            $status >= 400 ? "status {$status}" : '',
+            $status >= 500 ? "status {$status}" : '',
             (int) LensInspector::number($snapshot['queries']) >= 50 ? '50+ queries' : '',
             $ms >= 1000 ? round($ms / 1000, 1).' s' : '',
         ], static fn (string $label): bool => $label !== ''));
+    }
+
+    public static function time(mixed $at, bool $withTime = false): string
+    {
+        $at = (int) LensInspector::number($at);
+
+        if (date('Y-m-d', $at) === date('Y-m-d')) {
+            return date('H:i:s', $at);
+        }
+
+        return date($withTime ? 'M j H:i:s' : 'M j', $at);
     }
 
     public static function ms(mixed $value): string
@@ -138,12 +149,12 @@ final class LensWatchFeed
             'id' => LensContext::text($record['id'] ?? null),
             'at' => LensInspector::number($record['started_at'] ?? 0),
             'cells' => [
-                date('H:i:s', (int) LensInspector::number($record['started_at'] ?? 0)),
+                self::time($record['started_at'] ?? 0),
                 trim(LensContext::text($record['method'] ?? null).' '.LensContext::text($record['path'] ?? null)),
                 LensContext::text($snapshot['status']),
                 self::ms($snapshot['duration_ms']),
                 (string) (int) LensInspector::number($snapshot['queries']),
-                implode(', ', $problems),
+                implode(', ', array_filter($problems, static fn (string $label): bool => ! str_starts_with($label, 'status '))),
             ],
             'problem' => $problems !== [],
             'detail' => LensWatchRows::requestDetail($record, $problems),

@@ -28,7 +28,7 @@ final class LensWatchRows
 
         $lines = [
             trim(LensContext::text($record['method'] ?? null).' '.LensContext::text($record['path'] ?? null)),
-            'id '.$id,
+            'id '.$id.' · '.date('Y-m-d H:i:s', (int) LensInspector::number($record['started_at'] ?? 0)),
             LensContext::text($record['action'] ?? $record['route'] ?? null),
             sprintf('%s · %s ms · %d queries in %d shapes', LensContext::text($snapshot['status']), LensWatchFeed::ms($snapshot['duration_ms']), (int) LensInspector::number($snapshot['queries']), count($shapes)),
             ...($problems === [] ? [] : ['Problems: '.implode(', ', $problems)]),
@@ -221,7 +221,7 @@ final class LensWatchRows
             'id' => $id,
             'at' => LensInspector::number($record['started_at'] ?? 0),
             'cells' => [
-                date('H:i:s', (int) LensInspector::number($record['started_at'] ?? 0)),
+                LensWatchFeed::time($record['started_at'] ?? 0),
                 str_replace(["\r", "\n"], ' ', $text),
                 $file === '' ? '' : LensInspector::relative($file).':'.LensContext::text($src['line'] ?? null),
             ],

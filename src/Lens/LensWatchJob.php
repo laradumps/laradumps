@@ -67,7 +67,7 @@ final class LensWatchJob
             'id' => $id,
             'at' => $job['at'],
             'cells' => [
-                $job['at'] > 0 ? date('H:i:s', (int) $job['at']) : '',
+                $job['at'] > 0 ? LensWatchFeed::time($job['at']) : '',
                 $job['name'],
                 $job['status'],
                 $job['ms'],
