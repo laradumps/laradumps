@@ -23,6 +23,8 @@ final class LensStore
 
     public const int MAX_BACKEND_RECORDS = 100;
 
+    public const int MAX_BACKEND_BYTES = 8 * 1024 * 1024;
+
     public const int STORE_MB = 10;
 
     public const int STORE_MB_MAX = 1024;
@@ -178,22 +180,46 @@ final class LensStore
 
         try {
             $file = ($directory ?? self::directory()).DIRECTORY_SEPARATOR.'backend.jsonl';
-            $handle = @fopen($file, 'c+');
-            if ($handle === false) {
+            if (@file_put_contents($file, $line."\n", FILE_APPEND | LOCK_EX) === false) {
                 return;
             }
 
-            @flock($handle, LOCK_EX);
-            $lines = array_values(array_filter(explode("\n", (string) stream_get_contents($handle)), static fn (string $entry): bool => $entry !== ''));
-            $lines[] = $line;
-            $lines = array_slice($lines, -self::MAX_BACKEND_RECORDS);
-            ftruncate($handle, 0);
-            rewind($handle);
-            fwrite($handle, implode("\n", $lines)."\n");
-            @flock($handle, LOCK_UN);
-            fclose($handle);
+            clearstatcache(true, $file);
+            if ((int) @filesize($file) > self::MAX_BACKEND_BYTES) {
+                self::trimBackend($file);
+            }
         } catch (\Throwable) {
         }
+    }
+
+    /**
+     * Appending is O(1) per request; the file is cut back to the newest records only once it passes
+     * MAX_BACKEND_BYTES, and the cut keeps at most half that budget, so a rewrite happens once per
+     * several megabytes of traffic instead of on every request without a Lens tab.
+     */
+    private static function trimBackend(string $file): void
+    {
+        $handle = @fopen($file, 'c+');
+        if ($handle === false) {
+            return;
+        }
+
+        @flock($handle, LOCK_EX);
+        $lines = array_values(array_filter(explode("\n", (string) stream_get_contents($handle)), static fn (string $entry): bool => $entry !== ''));
+        $kept = [];
+        $bytes = 0;
+        foreach (array_reverse(array_slice($lines, -self::MAX_BACKEND_RECORDS)) as $entry) {
+            $bytes += strlen($entry) + 1;
+            if ($kept !== [] && $bytes > intdiv(self::MAX_BACKEND_BYTES, 2)) {
+                break;
+            }
+            $kept[] = $entry;
+        }
+        ftruncate($handle, 0);
+        rewind($handle);
+        fwrite($handle, implode("\n", array_reverse($kept))."\n");
+        @flock($handle, LOCK_UN);
+        fclose($handle);
     }
 
     /** @return list<array<string, mixed>> */
@@ -219,6 +245,7 @@ final class LensStore
             }
         }
 
+        $records = array_slice($records, -self::MAX_BACKEND_RECORDS);
         $at = $since === null ? false : array_search($since, array_column($records, 'id'), true);
 
         return $at === false ? $records : array_slice($records, $at + 1);

@@ -26,6 +26,18 @@ class GateObserver extends BaseObserver
             return;
         }
 
+        if (! $this->isEnabled('gate') && Capture::onlySink('lens')) {
+            if (! Lens::recordsTab('auth')) {
+                return;
+            }
+
+            if (Lens::full('auth')) {
+                Lens::overflow('auth');
+
+                return;
+            }
+        }
+
         Capture::record(Capture::item(new ItemPayload('gate', [
             'ability' => $event->ability,
             'result' => self::resultOf($event->result),
