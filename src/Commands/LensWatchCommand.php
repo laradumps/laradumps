@@ -4,21 +4,20 @@ declare(strict_types=1);
 
 namespace LaraDumps\LaraDumps\Commands;
 
-use Illuminate\Console\Command;
 use LaraDumps\LaraDumps\Lens\{LensWatchFeed, LensWatchFrame, LensWatchScreen};
 use Laravel\Prompts\Terminal;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Output\OutputInterface;
 
 #[AsCommand(name: 'lens:watch', description: 'Watch what LaraDumps Lens records, live: requests, queries, jobs and dumps')]
-class LensWatchCommand extends Command
+class LensWatchCommand extends LensReadCommand
 {
     protected $signature = 'lens:watch
         {--lines : Print one line per request instead of the full screen (the default when the output is not a terminal, as in php artisan dev)}
         {--once : Print what is new once and exit}
         {--interval=500 : How often to read the store, in milliseconds}';
 
-    public function handle(): int
+    protected function read(): int
     {
         $interval = max(100, (int) (is_numeric($this->option('interval')) ? $this->option('interval') : 500));
 

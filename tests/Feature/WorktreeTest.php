@@ -121,4 +121,4 @@ it('makes the lens commands say why they have nothing to read in a worktree', fu
     $this->artisan($command)
         ->expectsOutputToContain('LaraDumps is off in this git worktree')
         ->assertExitCode(1);
-})->with(['lens:requests', 'lens:queries', 'lens:context', 'lens:compare']);
+})->with(['lens:requests', 'lens:queries', 'lens:context', 'lens:compare', 'lens:watch']);
