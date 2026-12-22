@@ -134,7 +134,7 @@ final class LensSecurity
             return true;
         }
 
-        return self::isLocalHost($host) && self::appUrlIsLocal();
+        return self::isLocalHost($host) && self::appUrlIsLocal() && LensGuard::isLocalClient($request);
     }
 
     private static function appUrlIsLocal(): bool
