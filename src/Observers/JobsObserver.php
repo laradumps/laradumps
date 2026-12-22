@@ -4,6 +4,7 @@ namespace LaraDumps\LaraDumps\Observers;
 
 use Illuminate\Queue\Events\{JobExceptionOccurred, JobFailed, JobProcessed, JobProcessing, JobQueued};
 use Illuminate\Queue\Jobs\Job;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Event;
 use LaraDumps\LaraDumps\LaraDumps;
 use LaraDumps\LaraDumps\Lens\LensJobs;
@@ -110,9 +111,19 @@ class JobsObserver extends BaseObserver
         if ($event->job instanceof Job && method_exists($event->job, 'payload')) {
             $payload = $event->job->payload();
 
-            return isset($payload['data']['command'])
-                ? unserialize($payload['data']['command'], ['allowed_classes' => true])
-                : $event->job;
+            if (! isset($payload['data']['command'])) {
+                return $event->job;
+            }
+
+            $command = $payload['data']['command'];
+
+            return rescue(
+                static fn (): mixed => is_string($command) && str_starts_with($command, 'O:')
+                    ? unserialize($command, ['allowed_classes' => true])
+                    : Arr::except($payload, 'data.command'),
+                static fn (): array => Arr::except($payload, 'data.command'),
+                report: false
+            );
         }
 
         return $event->job;
