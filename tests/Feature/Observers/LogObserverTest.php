@@ -1,6 +1,9 @@
 <?php
 
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use LaraDumps\LaraDumps\Lens\Lens;
 use LaraDumps\LaraDumps\Observers\LogObserver;
 
 it('redacts credentials from the request headers and body it sends with a log', function () {
@@ -24,4 +27,21 @@ it('redacts credentials from the request headers and body it sends with a log', 
         ->and($headers['accept'])->toBe('text/html')
         ->and($body)->toContain('ana@example.com')
         ->not->toContain('hunter2');
+});
+
+it('keeps only the latest queries of a long command', function () {
+    $observer = new LogObserver();
+    $record = new ReflectionMethod($observer, 'onQueryExecuted');
+
+    Lens::begin('0123456789abcdef');
+    foreach (range(1, 250) as $number) {
+        $record->invoke($observer, new QueryExecuted('select '.$number, [], 1.0, DB::connection()));
+    }
+    Lens::end();
+
+    $queries = (new ReflectionProperty($observer, 'queries'))->getValue($observer);
+
+    expect($queries)->toHaveCount(100)
+        ->and($queries[0]['sql'])->toBe('select 151')
+        ->and($queries[99]['sql'])->toBe('select 250');
 });

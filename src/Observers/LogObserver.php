@@ -20,6 +20,8 @@ use LaraDumps\LaraDumpsCore\Support\CodeSnippet;
 
 class LogObserver extends BaseObserver
 {
+    private const int MAX_QUERIES = 100;
+
     protected array $queries = [];
 
     public function register(): void
@@ -45,6 +47,10 @@ class LogObserver extends BaseObserver
             'sql' => $event->sql,
             'bindings' => $event->bindings,
         ];
+
+        if (count($this->queries) > self::MAX_QUERIES) {
+            array_shift($this->queries);
+        }
     }
 
     private function onMessageLogged(MessageLogged $event): void
