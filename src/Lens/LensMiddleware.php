@@ -6,6 +6,7 @@ namespace LaraDumps\LaraDumps\Lens;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Symfony\Component\HttpFoundation\{Cookie, Response as SymfonyResponse};
 
 class LensMiddleware
@@ -158,7 +159,7 @@ class LensMiddleware
         Lens::pending($page, $tab, $this->kindOf($request, $response));
 
         if (! $paused && $page !== null && $response instanceof SymfonyResponse) {
-            $response->headers->set('X-LaraDumps-Summary', (string) json_encode(Lens::summary()));
+            $response->headers->set('X-LaraDumps-Summary', (string) json_encode(Arr::except(Lens::summary(), 'overflow_shapes')));
         }
     }
 
