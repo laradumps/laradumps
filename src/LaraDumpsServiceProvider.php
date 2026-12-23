@@ -22,6 +22,7 @@ use LaraDumps\LaraDumps\Observers\{BrainObserver,
     HttpClientObserver,
     HydrationObserver,
     JobsObserver,
+    LensObservers,
     LogObserver,
     MailObserver,
     NotificationObserver,
@@ -126,21 +127,15 @@ class LaraDumpsServiceProvider extends ServiceProvider
     {
         app(RequestObserver::class)->register();
         app(JobsObserver::class)->register();
-        app(CommandObserver::class)->register();
         app(ScheduledCommandObserver::class)->register();
-        app(CacheObserver::class)->register();
-        app(GateObserver::class)->register();
         app(HttpClientObserver::class)->register();
         app(LogObserver::class)->register();
         app(QueryObserver::class)->register();
         app(MailObserver::class)->register();
         app(DumpObserver::class)->register();
         app(ProfileObserver::class)->register();
-        app(HydrationObserver::class)->register();
-        app(EventObserver::class)->register();
-        app(ViewObserver::class)->register();
-        app(NotificationObserver::class)->register();
-        app(RouteInspectorObserver::class)->register();
+
+        LensObservers::register();
 
         $this->bootBuffer();
     }
@@ -193,7 +188,7 @@ class LaraDumpsServiceProvider extends ServiceProvider
             $this->listenLensPhases();
         }
 
-        $this->registerLensRoutes();
+        self::registerLensRoutes();
     }
 
     private function bootPlugins(): void
@@ -233,7 +228,7 @@ class LaraDumpsServiceProvider extends ServiceProvider
         }
     }
 
-    public function registerLensRoutes(): void
+    public static function registerLensRoutes(): void
     {
         Route::any('/_laradumps/lens/{path}', [LensController::class, 'handle'])
             ->where('path', '.*')

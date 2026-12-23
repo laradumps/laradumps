@@ -100,6 +100,7 @@ final class Lens
             return;
         }
 
+        memory_reset_peak_usage();
         self::$requestId = $requestId;
         self::$muted = $muted;
         self::$payloads = [];

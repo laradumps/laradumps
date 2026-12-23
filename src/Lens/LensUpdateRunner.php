@@ -70,8 +70,6 @@ final class LensUpdateRunner
             return ['state' => 'failed', 'log' => $log];
         }
 
-        @unlink(LensUpdates::path('updates.json'));
-
         return ['state' => 'done', 'log' => $log];
     }
 
@@ -79,6 +77,10 @@ final class LensUpdateRunner
     {
         if (! app()->environment('local')) {
             return 'Updates run only when APP_ENV is local.';
+        }
+
+        if (PHP_OS_FAMILY === 'Windows') {
+            return 'Updates from the browser do not run on Windows. Run '.LensUpdates::command().' yourself.';
         }
 
         if (self::status()['state'] === 'running') {

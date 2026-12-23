@@ -100,6 +100,20 @@ it('runs composer in the background once and reports how it ended', function () 
         ->and($done)->toBe(['state' => 'done', 'log' => 'Updating laradumps/laradumps']);
 })->skip(fn () => (new ExecutableFinder())->find('composer') === null && ! is_file(base_path('composer.phar')), 'composer not on PATH');
 
+it('keeps the Packagist answer after an update that ended well', function () {
+    ($this->install)(['laradumps/laradumps' => ['6.x-dev', 'aaa111']]);
+    ($this->serve)(['laradumps/laradumps~dev.json' => [['version' => '6.x-dev', 'source' => ['reference' => 'aaa111']]]]);
+    file_put_contents($this->tempDir.'/update.json', json_encode(['started_at' => time()]));
+    file_put_contents($this->tempDir.'/update.exit', "0\n");
+
+    foreach (range(1, 3) as $load) {
+        LensUpdates::check();
+        LensUpdateRunner::status();
+    }
+
+    expect($this->fetched)->toHaveCount(1);
+});
+
 it('gives composer a home when the web server runs without HOME', function () {
     app()->detectEnvironment(fn () => 'local');
     $scripts = [];

@@ -4,6 +4,7 @@ namespace LaraDumps\LaraDumps\Lens;
 
 use Closure;
 use Illuminate\Http\Request;
+use LaraDumps\LaraDumps\LaraDumpsServiceProvider;
 use Symfony\Component\HttpFoundation\{IpUtils, Response};
 
 class LensGuard
@@ -26,6 +27,13 @@ class LensGuard
         }
 
         return $response;
+    }
+
+    public static function restoreRoutes(string $path): void
+    {
+        if (str_starts_with($path, '_laradumps/') && app()->routesAreCached()) {
+            LaraDumpsServiceProvider::registerLensRoutes();
+        }
     }
 
     public static function isLocalClient(object $request): bool

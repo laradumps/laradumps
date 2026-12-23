@@ -41,8 +41,17 @@ final class LensWatchScreen
     /** @var WatchSnapshot */
     public array $data = ['requests' => [], 'queries' => [], 'jobs' => [], 'dumps' => []];
 
+    private string $signature = '-';
+
     /** @param Closure(?string): WatchSnapshot $load */
     public function __construct(private readonly Closure $load) {}
+
+    public function refreshIfChanged(): void
+    {
+        if (LensWatchFeed::changed($this->signature)) {
+            $this->refresh();
+        }
+    }
 
     public function refresh(): void
     {

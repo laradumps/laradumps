@@ -31,10 +31,11 @@ class LensWatchCommand extends LensReadCommand
     private function lines(int $interval, bool $once): int
     {
         $seen = [];
+        $signature = '-';
         $this->line('<fg=magenta>LaraDumps Lens</> is watching. Each request shows here; open one with php artisan lens:context {id}.');
 
         do {
-            $lines = LensWatchFeed::fresh($seen);
+            $lines = LensWatchFeed::changed($signature) ? LensWatchFeed::fresh($seen) : [];
             error_clear_last();
             foreach ($lines as $line) {
                 $this->line($line);
@@ -80,7 +81,7 @@ class LensWatchCommand extends LensReadCommand
 
         do {
             if (microtime(true) >= $nextRead) {
-                $screen->refresh();
+                $screen->refreshIfChanged();
                 $nextRead = microtime(true) + $interval / 1000;
             }
 

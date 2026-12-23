@@ -14,6 +14,8 @@ class LensMiddleware
     public function handle(Request $request, Closure $next): mixed
     {
         $path = ltrim($request->getPathInfo(), '/');
+        LensGuard::restoreRoutes($path);
+
         if (! Lens::debug() || Lens::ignoredPath($path) || ! Lens::allowedRequest($request)) {
             return $next($request);
         }
