@@ -12,9 +12,11 @@ final class JobContext
         self::$stack[] = ['job_id' => $jobId, 'display_name' => $displayName];
     }
 
-    public static function pop(): void
+    public static function pop(string $jobId): void
     {
-        array_pop(self::$stack);
+        if ((self::current()['job_id'] ?? null) === $jobId) {
+            array_pop(self::$stack);
+        }
     }
 
     /** @return array{job_id: string, display_name: string}|null */

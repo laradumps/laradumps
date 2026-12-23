@@ -27,13 +27,34 @@ class JobsObserver extends BaseObserver
             JobFailed::class,
         ], fn (object $event) => $this->handle($event));
 
-        Event::listen(JobExceptionOccurred::class, fn (JobExceptionOccurred $event): bool => LensJobs::track($event));
+        Event::listen(JobExceptionOccurred::class, function (JobExceptionOccurred $event): void {
+            LensJobs::track($event);
+            $this->endContext($event);
+        });
     }
 
     private function handle(object $event): void
     {
         $forLens = LensJobs::track($event);
 
+        try {
+            $this->observe($event, $forLens);
+        } finally {
+            if ($event instanceof JobProcessed || $event instanceof JobFailed) {
+                $this->endContext($event);
+            }
+        }
+    }
+
+    private function endContext(object $event): void
+    {
+        if (JobContext::current() !== null) {
+            JobContext::pop($this->extractJobPayloadAttribute($event, 'uuid'));
+        }
+    }
+
+    private function observe(object $event, bool $forLens): void
+    {
         if (! $this->shouldObserve('jobs') || ($forLens && ! $this->isEnabled('jobs'))) {
             return;
         }
@@ -54,10 +75,6 @@ class JobsObserver extends BaseObserver
         }
 
         $this->capture('jobs', $payload, fn () => $this->sendPayload($payload));
-
-        if ($event instanceof JobProcessed || $event instanceof JobFailed) {
-            JobContext::pop();
-        }
     }
 
     private function generatePayload(object $event): Payload

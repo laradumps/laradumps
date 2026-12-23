@@ -2,9 +2,11 @@
 
 use Illuminate\Contracts\Encryption\Encrypter;
 use Illuminate\Contracts\Queue\{ShouldBeEncrypted, ShouldQueue};
-use Illuminate\Queue\Events\{JobProcessed, JobQueued};
+use Illuminate\Queue\Events\{JobExceptionOccurred, JobFailed, JobProcessed, JobProcessing, JobQueued};
 use Illuminate\Queue\Jobs\SyncJob;
+use LaraDumps\LaraDumps\Lens\Lens;
 use LaraDumps\LaraDumps\Observers\JobsObserver;
+use LaraDumps\LaraDumps\Support\JobContext;
 use Laravel\Horizon\Horizon;
 
 function horizonUrlFor(string $connection): ?string
@@ -68,4 +70,36 @@ it('never throws into the worker when the command cannot be read', function (Clo
     'encrypted job' => [fn () => app(Encrypter::class)->encrypt(serialize(new EncryptedJobStub()))],
     'model already deleted' => [fn () => serialize(new VanishedModelJobStub())],
     'broken command' => [fn () => 'O:3:"Foo'],
+]);
+
+function jobEvents(string $uuid, array $events): void
+{
+    $job = new SyncJob(app(), json_encode(['uuid' => $uuid, 'displayName' => $uuid]), 'sync', 'default');
+    foreach ($events as $event) {
+        event(in_array($event, [JobFailed::class, JobExceptionOccurred::class], true)
+            ? new $event('sync', $job, new RuntimeException('boom'))
+            : new $event('sync', $job));
+    }
+}
+
+it('leaves no job context behind, whatever way the job ends', function (array $ending) {
+    JobContext::clear();
+    Lens::begin('0123456789abcdef');
+
+    jobEvents('outer', [JobProcessing::class]);
+    jobEvents('inner', [JobProcessing::class, ...$ending]);
+    $afterInner = JobContext::current();
+    jobEvents('outer', [JobProcessed::class]);
+    $afterAll = JobContext::current();
+
+    Lens::end();
+    JobContext::clear();
+
+    expect($afterInner['job_id'] ?? null)->toBe('outer')
+        ->and($afterAll)->toBeNull();
+})->with([
+    'processed' => [[JobProcessed::class]],
+    'thrown and retried' => [[JobExceptionOccurred::class]],
+    'thrown for the last time' => [[JobFailed::class, JobExceptionOccurred::class]],
+    'failed by hand' => [[JobFailed::class, JobProcessed::class]],
 ]);
