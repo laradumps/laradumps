@@ -3,13 +3,12 @@
 namespace LaraDumps\LaraDumps\Observers;
 
 use Closure;
-use DateTime;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\Request;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Queue\Events\{JobProcessed, JobProcessing};
 use Illuminate\Routing\Route;
-use Illuminate\Support\Facades\{Context, Event};
+use Illuminate\Support\Facades\{Context, DB, Event};
 use Illuminate\Support\Str;
 use LaraDumps\LaraDumps\LaraDumps;
 use LaraDumps\LaraDumps\Lens\Lens;
@@ -197,27 +196,18 @@ class LogObserver extends BaseObserver
         return array_map(fn (array $query): array => [
             'connectionName' => $query['connectionName'],
             'time' => $query['time'],
-            'sql' => $this->interpolateBindings($query['sql'], $query['bindings']),
+            'sql' => $this->interpolateBindings($query['connectionName'], $query['sql'], $query['bindings']),
         ], $this->queries);
     }
 
-    private function interpolateBindings(string $sql, array $bindings): string
+    /** @param array<mixed> $bindings */
+    private function interpolateBindings(string $connectionName, string $sql, array $bindings): string
     {
-        foreach ($bindings as $binding) {
-            if ($binding instanceof DateTime) {
-                $binding = $binding->format('Y-m-d H:i:s');
-            }
+        return rescue(static function () use ($connectionName, $sql, $bindings): string {
+            $connection = DB::connection($connectionName);
 
-            $replacement = match (gettype($binding)) {
-                'integer', 'double' => (string) $binding,
-                'NULL' => 'NULL',
-                default => "'".(is_scalar($binding) ? (string) $binding : get_debug_type($binding))."'",
-            };
-
-            $sql = (string) preg_replace('/\?/', $replacement, $sql, 1);
-        }
-
-        return $sql;
+            return $connection->getQueryGrammar()->substituteBindingsIntoRawSql($sql, $connection->prepareBindings($bindings));
+        }, $sql, report: false);
     }
 
     private function request(): Request
