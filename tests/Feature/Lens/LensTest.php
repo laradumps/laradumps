@@ -88,31 +88,11 @@ it('calculates summary counts for dumps, queries, duplicates, failed queries, an
 });
 
 it('verifies allowedRequest accepts local hosts and rejects forwarded headers or remote hosts', function () {
-    $makeRequest = function (string $host, array $headers = []) {
-        $req = new class($host, $headers)
-        {
-            public $headers;
+    $makeRequest = function (string $host, array $headers = []): Request {
+        $request = Request::create("http://{$host}/");
+        $request->headers->add($headers);
 
-            public function __construct(private string $host, array $hdr)
-            {
-                $this->headers = new class($hdr)
-                {
-                    public function __construct(private array $hdr) {}
-
-                    public function has(string $k): bool
-                    {
-                        return isset($this->hdr[$k]);
-                    }
-                };
-            }
-
-            public function getHost(): string
-            {
-                return $this->host;
-            }
-        };
-
-        return $req;
+        return $request;
     };
 
     expect(Lens::allowedRequest($makeRequest('localhost')))->toBeTrue()
@@ -299,7 +279,7 @@ it('stamps every recorded payload, queries included, with its offset from the ti
 });
 
 it('ignores a local Host header on a site whose own URL is public', function (string $spoofed) {
-    $request = Request::create('http://'.$spoofed.'/checkout', 'GET', server: ['REMOTE_ADDR' => '203.0.113.10']);
+    $request = Request::create('http://'.$spoofed.'/checkout', 'GET', server: ['REMOTE_ADDR' => '127.0.0.1']);
 
     config(['app.url' => 'https://shop.example.com']);
     expect(Lens::allowedRequest($request))->toBeFalse();
@@ -310,3 +290,31 @@ it('ignores a local Host header on a site whose own URL is public', function (st
     config(['app.url' => 'http://shop.test']);
     expect(Lens::allowedRequest($request))->toBeTrue();
 })->with(['localhost', '127.0.0.1', 'anything.test', 'anything.localhost']);
+
+it('refuses a client outside the local networks that sends a local Host header', function (?string $address, bool $allowed) {
+    config(['app.url' => 'http://shop.test']);
+    $request = Request::create('http://localhost/checkout');
+    $request->server->set('REMOTE_ADDR', $address);
+
+    expect(Lens::allowedRequest($request))->toBe($allowed);
+})->with([
+    'this machine' => ['127.0.0.1', true],
+    'this machine over IPv6' => ['::1', true],
+    'IPv4 inside IPv6' => ['::ffff:127.0.0.1', true],
+    'Docker' => ['172.18.0.1', true],
+    'Docker Desktop' => ['192.168.65.1', true],
+    'OrbStack' => ['198.19.249.3', true],
+    'unix socket' => ['unix:', true],
+    'internet' => ['8.8.8.8', false],
+    'internet over IPv6' => ['2606:4700::1111', false],
+    'internet, IPv4 inside IPv6' => ['::ffff:8.8.8.8', false],
+    'no address' => [null, false],
+]);
+
+it('lets a host listed in lens.hosts in from any address', function () {
+    withLensYaml("    queries: true\n  hosts: [staging.example.com]", function () {
+        $request = Request::create('https://staging.example.com/', server: ['REMOTE_ADDR' => '8.8.8.8']);
+
+        expect(Lens::allowedRequest($request))->toBeTrue();
+    });
+});

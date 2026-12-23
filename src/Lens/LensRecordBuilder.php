@@ -71,7 +71,8 @@ final class LensRecordBuilder
             }
 
             $auth = auth();
-            $user = $auth->guard()->user();
+            $guard = $auth->guard();
+            $user = $guard->hasUser() ? $guard->user() : null;
             if ($user === null) {
                 return null;
             }

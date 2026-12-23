@@ -6,6 +6,7 @@ namespace LaraDumps\LaraDumps\Lens;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Symfony\Component\HttpFoundation\{Cookie, Response as SymfonyResponse};
 
 class LensMiddleware
@@ -13,6 +14,8 @@ class LensMiddleware
     public function handle(Request $request, Closure $next): mixed
     {
         $path = ltrim($request->getPathInfo(), '/');
+        LensGuard::restoreRoutes($path);
+
         if (! Lens::debug() || Lens::ignoredPath($path) || ! Lens::allowedRequest($request)) {
             return $next($request);
         }
@@ -32,7 +35,10 @@ class LensMiddleware
 
         Lens::addOverhead(hrtime(true) - $lensStart);
 
+        LensProfiler::start($request);
+
         $response = $next($request);
+        LensProfiler::finalize();
         $this->finalizeResponse($request, $response, $requestId, $page, $browser, $paused, $startedAt, $lensStart);
 
         return $response;
@@ -158,7 +164,7 @@ class LensMiddleware
         Lens::pending($page, $tab, $this->kindOf($request, $response));
 
         if (! $paused && $page !== null && $response instanceof SymfonyResponse) {
-            $response->headers->set('X-LaraDumps-Summary', (string) json_encode(Lens::summary()));
+            $response->headers->set('X-LaraDumps-Summary', (string) json_encode(Arr::except(Lens::summary(), 'overflow_shapes')));
         }
     }
 
@@ -181,6 +187,7 @@ class LensMiddleware
     private function store(Request $request, mixed $response): void
     {
         try {
+            LensProfiler::flush();
             $pending = Lens::end();
             if ($pending === null || ($pending['payloads'] === [] && LensRecordBuilder::isAsset($request, $response))) {
                 return;

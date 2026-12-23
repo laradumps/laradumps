@@ -6,6 +6,7 @@ namespace LaraDumps\LaraDumps\Observers;
 
 use Illuminate\Http\Request;
 use LaraDumps\LaraDumps\Actions\IgnoreRoutePattern;
+use LaraDumps\LaraDumpsCore\Actions\Redact;
 
 final class QueryRequestContext
 {
@@ -30,7 +31,7 @@ final class QueryRequestContext
 
         return $this->context = [
             'origin' => $this->resolveOrigin($request),
-            'argv' => $request->server('argv'),
+            'argv' => $this->maskedArgv($request->server('argv')),
             'uri' => $this->buildUri($request, $queryString),
             'method' => $request->getMethod(),
             'kind' => $this->resolveKind($request),
@@ -58,9 +59,41 @@ final class QueryRequestContext
         };
     }
 
+    private function maskedArgv(mixed $argv): mixed
+    {
+        return is_array($argv)
+            ? array_map($this->maskedArgument(...), $argv, array_slice([null, ...$argv], 0, count($argv)))
+            : $argv;
+    }
+
+    private function maskedArgument(mixed $argument, mixed $previous): mixed
+    {
+        if (! is_string($argument)) {
+            return $argument;
+        }
+
+        if ($this->isSecretOption($previous) && ! str_starts_with($argument, '-')) {
+            return Redact::REDACTED;
+        }
+
+        $name = strstr($argument, '=', true);
+
+        return $this->isSecretOption($name) ? $name.'='.Redact::REDACTED : Redact::apply($argument)['value'];
+    }
+
+    private function isSecretOption(mixed $name): bool
+    {
+        return is_string($name)
+            && str_starts_with($name, '-')
+            && ! str_contains($name, '=')
+            && Redact::apply([$name => ''])['count'] > 0;
+    }
+
     private function buildUri(Request $request, ?string $queryString): string
     {
-        return str($request->getPathInfo().($queryString !== null && $queryString !== '' ? "?$queryString" : ''))
+        $query = Redact::apply($queryString)['value'];
+
+        return str($request->getPathInfo().(is_string($query) && $query !== '' ? "?$query" : ''))
             ->ltrim('/')
             ->toString();
     }

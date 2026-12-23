@@ -21,7 +21,7 @@ class LensWatchCommand extends LensReadCommand
     {
         $interval = max(100, (int) (is_numeric($this->option('interval')) ? $this->option('interval') : 500));
 
-        if ($this->option('lines') === true || $this->option('once') === true || ! $this->input->isInteractive() || ! stream_isatty(STDIN) || ! stream_isatty(STDOUT)) {
+        if ($this->option('lines') === true || $this->option('once') === true || PHP_OS_FAMILY === 'Windows' || ! $this->input->isInteractive() || ! stream_isatty(STDIN) || ! stream_isatty(STDOUT)) {
             return $this->lines($interval, $this->option('once') === true);
         }
 
@@ -31,10 +31,11 @@ class LensWatchCommand extends LensReadCommand
     private function lines(int $interval, bool $once): int
     {
         $seen = [];
+        $signature = '-';
         $this->line('<fg=magenta>LaraDumps Lens</> is watching. Each request shows here; open one with php artisan lens:context {id}.');
 
         do {
-            $lines = LensWatchFeed::fresh($seen);
+            $lines = LensWatchFeed::changed($signature) ? LensWatchFeed::fresh($seen) : [];
             error_clear_last();
             foreach ($lines as $line) {
                 $this->line($line);
@@ -80,7 +81,7 @@ class LensWatchCommand extends LensReadCommand
 
         do {
             if (microtime(true) >= $nextRead) {
-                $screen->refresh();
+                $screen->refreshIfChanged();
                 $nextRead = microtime(true) + $interval / 1000;
             }
 

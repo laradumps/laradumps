@@ -1,13 +1,25 @@
 <?php
 
+use Illuminate\Broadcasting\Channel;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Notifications\Notification;
-use Illuminate\Support\Facades\{Event, Http, View};
+use Illuminate\Support\Facades\{Event, Http, Schema, View};
 use LaraDumps\LaraDumps\Lens\{Lens, LensScreen, LensScreenAdapter};
 use LaraDumps\LaraDumps\Observers\{EventObserver, HydrationObserver, NotificationObserver, RouteInspectorObserver, ViewObserver};
 use LaraDumps\LaraDumpsCore\Actions\Config;
+
+class OrderShippedStub implements ShouldBroadcast
+{
+    /** @return array<Channel> */
+    public function broadcastOn(): array
+    {
+        return [new Channel('orders')];
+    }
+}
 
 beforeEach(function () {
     Config::sendInTests(true);
@@ -139,7 +151,7 @@ it('records rendered blade views into the views screen', function () {
         ->and($record['payloads'][0]['body']['blocks'][0]['rows'])->toHaveCount(1);
 });
 
-it('records notifications and broadcasts into the notifications screen', function () {
+it('records notifications into the notifications screen', function () {
     Config::set('lens.observers.notifications', true);
     app(NotificationObserver::class);
 
@@ -159,6 +171,28 @@ it('records notifications and broadcasts into the notifications screen', functio
     expect($record['payloads'])->toHaveCount(1)
         ->and($record['payloads'][0]['body']['id'])->toBe('notifications')
         ->and($record['payloads'][0]['body']['blocks'][0]['rows'][0]['cells'][0])->toBe('Notification');
+});
+
+it('records a broadcast that goes to the queue', function () {
+    Config::set('lens.observers.notifications', true);
+    config(['queue.default' => 'database', 'queue.connections.database.connection' => null]);
+    Schema::create('jobs', function (Blueprint $table) {
+        $table->id();
+        $table->string('queue');
+        $table->longText('payload');
+        $table->unsignedTinyInteger('attempts');
+        $table->unsignedInteger('reserved_at')->nullable();
+        $table->unsignedInteger('available_at');
+        $table->unsignedInteger('created_at');
+    });
+
+    Lens::begin('req_broadcast');
+    broadcast(new OrderShippedStub());
+    $payloads = Lens::end()['payloads'];
+    $screens = array_values(array_filter($payloads, fn (array $payload): bool => ($payload['body']['id'] ?? null) === 'notifications'));
+
+    expect($screens)->toHaveCount(1)
+        ->and($screens[0]['body']['blocks'][0]['rows'][0]['cells'])->toBe(['Broadcast', OrderShippedStub::class, 'orders']);
 });
 
 it('records route, headers and session into the request screen', function () {

@@ -2,6 +2,7 @@
 
 namespace LaraDumps\LaraDumps\Profile;
 
+use LaraDumps\LaraDumps\Lens\Lens;
 use LaraDumps\LaraDumps\Profile\Tracing\ProfileTracer;
 use LaraDumps\LaraDumpsCore\Actions\Config;
 
@@ -28,6 +29,8 @@ class ProfileManager
     private ?string $contextEntryId = null;
 
     private float $overheadMs = 0.0;
+
+    private ?int $lensOverheadFrom = null;
 
     private ?ProfileTracer $tracer = null;
 
@@ -90,6 +93,7 @@ class ProfileManager
         $this->rootEntryId = null;
         $this->contextEntryId = null;
         $this->overheadMs = 0.0;
+        $this->lensOverheadFrom = Lens::overheadNs();
 
         $rootEntry = new ProfileEntry(
             type: 'app',
@@ -129,6 +133,8 @@ class ProfileManager
         }
 
         $this->endTime ??= microtime(true) * 1000;
+        $this->overheadMs = $this->excludedMs();
+        $this->lensOverheadFrom = null;
 
         foreach ($this->entries as $entry) {
             if ($entry->id === $this->rootEntryId && $entry->durationMs === null) {
@@ -179,7 +185,7 @@ class ProfileManager
             return 0;
         }
 
-        return (microtime(true) * 1000) - $this->startTime;
+        return max(0.0, (microtime(true) * 1000) - $this->startTime - $this->excludedMs());
     }
 
     /** @api */
@@ -190,9 +196,7 @@ class ProfileManager
 
     public function getProfileData(): array
     {
-        $wallDuration = $this->endTime !== null
-            ? $this->endTime - $this->startTime
-            : $this->getElapsedMs();
+        $wallDuration = $this->wallMs();
 
         $totalDuration = $this->adjustedTotalMs();
 
@@ -209,7 +213,7 @@ class ProfileManager
             'end_time' => $this->endTime,
             'total_duration_ms' => round($totalDuration, 3),
             'wall_duration_ms' => round($wallDuration, 3),
-            'overhead_ms' => round($this->overheadMs, 3),
+            'overhead_ms' => round($this->excludedMs(), 3),
             'entries' => array_map(fn (ProfileEntry $e): array => $e->toArray(), $this->entries),
             'summary' => $this->buildSummary($selfTimes),
         ];
@@ -217,11 +221,21 @@ class ProfileManager
 
     private function adjustedTotalMs(): float
     {
-        $wall = $this->endTime !== null
-            ? $this->endTime - $this->startTime
-            : $this->getElapsedMs();
+        return max(0.0, $this->wallMs() - $this->excludedMs());
+    }
 
-        return max(0.0, $wall - $this->overheadMs);
+    private function wallMs(): float
+    {
+        return ($this->endTime ?? microtime(true) * 1000) - $this->startTime;
+    }
+
+    private function excludedMs(): float
+    {
+        if ($this->lensOverheadFrom === null) {
+            return $this->overheadMs;
+        }
+
+        return $this->overheadMs + max(0, Lens::overheadNs() - $this->lensOverheadFrom) / 1e6;
     }
 
     public function addOverheadMs(float $ms): void
@@ -234,7 +248,7 @@ class ProfileManager
     /** @api */
     public function getOverheadMs(): float
     {
-        return $this->overheadMs;
+        return $this->excludedMs();
     }
 
     /** @return array<string, ?float> */
@@ -323,6 +337,7 @@ class ProfileManager
         $this->rootEntryId = null;
         $this->contextEntryId = null;
         $this->overheadMs = 0.0;
+        $this->lensOverheadFrom = null;
     }
 
     public function measure(string $name, callable $callback, string $type = 'app', array $metadata = []): mixed

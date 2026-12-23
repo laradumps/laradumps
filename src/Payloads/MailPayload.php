@@ -36,27 +36,17 @@ class MailPayload extends Payload
             $reflectionParent = $reflection->getParentClass();
             $bodyProperty = $reflectionParent->getProperty('body'); // @phpstan-ignore-line
 
-            /** @var string|File $body */
-            $body = $bodyProperty->getValue($dataPart);
+            $source = $bodyProperty->getValue($dataPart);
+            $body = $source instanceof File ? null : base64_encode($dataPart->getBody());
 
-            if (is_string($body)) {
-                $body = base64_encode($body);
-                $path = null;
-                $size = strlen($body);
-
-                if ($size > (self::MAX_ATTACH_BINARY_FILE_IN_MB * 1024 * 1024)) {
-                    $body = null;
-                }
-            } else {
-                $path = $body->getPath();
+            if ($body !== null && strlen($body) > (self::MAX_ATTACH_BINARY_FILE_IN_MB * 1024 * 1024)) {
+                $body = null;
             }
 
-            $filename = $dataPart->getFilename();
-
             $dataPartsData[] = [
-                'body' => is_string($body) ? $body : null,
-                'path' => $path,
-                'filename' => $filename,
+                'body' => $body,
+                'path' => $source instanceof File ? $source->getPath() : null,
+                'filename' => $dataPart->getFilename(),
             ];
         }
 

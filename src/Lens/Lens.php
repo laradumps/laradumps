@@ -21,7 +21,7 @@ final class Lens
 
     public const string BROWSER_COOKIE = 'laradumps_lens_browser';
 
-    public const array TABS = ['dumps', 'queries', 'livewire', 'inertia', 'logs', 'jobs', 'mail', 'brain', 'http', 'cache', 'artisan', 'auth'];
+    public const array TABS = ['dumps', 'queries', 'livewire', 'inertia', 'logs', 'jobs', 'mail', 'brain', 'http', 'cache', 'artisan', 'auth', 'profiler'];
 
     public const int MAX_PAYLOADS = 50;
 
@@ -100,6 +100,7 @@ final class Lens
             return;
         }
 
+        memory_reset_peak_usage();
         self::$requestId = $requestId;
         self::$muted = $muted;
         self::$payloads = [];
@@ -190,6 +191,11 @@ final class Lens
         if ($ns > 0) {
             self::$overheadNs += $ns;
         }
+    }
+
+    public static function overheadNs(): int
+    {
+        return self::$overheadNs;
     }
 
     public static function overheadMs(): float

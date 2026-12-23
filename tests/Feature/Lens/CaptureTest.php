@@ -69,7 +69,7 @@ it('puts the current job on items captured by observers, not just ds() dumps', f
     Lens::begin('req_job_query');
     JobContext::push('job_1', 'SendInvoice');
     DB::select('select 1');
-    JobContext::pop();
+    JobContext::pop('job_1');
 
     $query = Lens::end()['payloads'][0];
 

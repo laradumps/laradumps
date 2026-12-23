@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace LaraDumps\LaraDumps\Lens;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\{Log, Vite};
 use Symfony\Component\HttpFoundation\{BinaryFileResponse, JsonResponse, RedirectResponse, Response as SymfonyResponse, StreamedResponse};
 
@@ -15,6 +16,10 @@ final class LensHtmlInjector
     public static function isInjectable(Request $request, mixed $response): bool
     {
         if (! $response instanceof SymfonyResponse || self::isNonHtmlResponseType($response) || ! self::isHtmlStatus($response)) {
+            return false;
+        }
+
+        if (str_starts_with(strtolower(ltrim((string) $response->headers->get('Content-Disposition'))), 'attachment')) {
             return false;
         }
 
@@ -158,7 +163,7 @@ final class LensHtmlInjector
         $src = url('/_laradumps/lens/loader.js').'?v='.$hash;
         $appSrc = url('/_laradumps/lens/app.js').'?v='.$appHash;
         $nonceAttr = ($nonce !== null && $nonce !== '') ? ' nonce="'.htmlspecialchars($nonce, ENT_QUOTES).'"' : '';
-        $summaryJson = htmlspecialchars((string) json_encode($summary), ENT_QUOTES);
+        $summaryJson = htmlspecialchars((string) json_encode(Arr::except($summary, 'overflow_shapes')), ENT_QUOTES);
 
         $preload = ! $paused && $request->cookies->get('laradumps_lens_open') === '1'
             ? '<link rel="preload" as="script" href="'.htmlspecialchars($appSrc, ENT_QUOTES).'" fetchpriority="high">'

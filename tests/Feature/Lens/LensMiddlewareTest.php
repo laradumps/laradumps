@@ -458,3 +458,32 @@ it('gives screen adapters the request and the response', function () {
         [null, null, true, true],
     ]);
 });
+
+it('never touches an HTML file sent as a download', function (string $disposition) {
+    $html = '<html><body><h1>Report</h1></body></html>';
+    $headers = ['Content-Type' => 'text/html', 'Content-Disposition' => $disposition];
+
+    $response = (new LensMiddleware())->handle(Request::create('http://localhost/report'), fn () => new Response($html, 200, $headers));
+
+    expect($response->getContent())->toBe($html);
+})->with(['attachment; filename="report.html"', 'Attachment']);
+
+it('keeps the text of the queries past the limit out of the summary header and tag', function (array $headers, Closure $sent) {
+    $sql = 'select * from orders where note = ?';
+    $request = Request::create('http://localhost/orders');
+    $request->headers->add($headers);
+
+    $response = (new LensMiddleware())->handle($request, function () use ($sql) {
+        foreach (range(1, 60) as $number) {
+            Lens::overflow('queries', $number, $sql);
+        }
+
+        return new Response('<html><body>ok</body></html>', 200, ['Content-Type' => 'text/html']);
+    });
+
+    expect(Lens::summary()['overflow_shapes'])->not->toBeEmpty()
+        ->and($sent($response))->toContain('query_ms')->not->toContain('select * from orders');
+})->with([
+    'header' => [['X-LaraDumps-Page' => str_repeat('a', 32), 'X-Requested-With' => 'XMLHttpRequest'], fn (Response $response) => (string) $response->headers->get('X-LaraDumps-Summary')],
+    'tag' => [[], fn (Response $response) => (string) $response->getContent()],
+]);

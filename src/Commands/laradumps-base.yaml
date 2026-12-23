@@ -58,3 +58,4 @@ lens:
     notifications: false
     request: false
     history: false
+    profiler: false

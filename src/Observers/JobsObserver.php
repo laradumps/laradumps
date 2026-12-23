@@ -4,6 +4,7 @@ namespace LaraDumps\LaraDumps\Observers;
 
 use Illuminate\Queue\Events\{JobExceptionOccurred, JobFailed, JobProcessed, JobProcessing, JobQueued};
 use Illuminate\Queue\Jobs\Job;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Event;
 use LaraDumps\LaraDumps\LaraDumps;
 use LaraDumps\LaraDumps\Lens\LensJobs;
@@ -26,13 +27,34 @@ class JobsObserver extends BaseObserver
             JobFailed::class,
         ], fn (object $event) => $this->handle($event));
 
-        Event::listen(JobExceptionOccurred::class, fn (JobExceptionOccurred $event): bool => LensJobs::track($event));
+        Event::listen(JobExceptionOccurred::class, function (JobExceptionOccurred $event): void {
+            LensJobs::track($event);
+            $this->endContext($event);
+        });
     }
 
     private function handle(object $event): void
     {
         $forLens = LensJobs::track($event);
 
+        try {
+            $this->observe($event, $forLens);
+        } finally {
+            if ($event instanceof JobProcessed || $event instanceof JobFailed) {
+                $this->endContext($event);
+            }
+        }
+    }
+
+    private function endContext(object $event): void
+    {
+        if (JobContext::current() !== null) {
+            JobContext::pop($this->extractJobPayloadAttribute($event, 'uuid'));
+        }
+    }
+
+    private function observe(object $event, bool $forLens): void
+    {
         if (! $this->shouldObserve('jobs') || ($forLens && ! $this->isEnabled('jobs'))) {
             return;
         }
@@ -53,10 +75,6 @@ class JobsObserver extends BaseObserver
         }
 
         $this->capture('jobs', $payload, fn () => $this->sendPayload($payload));
-
-        if ($event instanceof JobProcessed || $event instanceof JobFailed) {
-            JobContext::pop();
-        }
     }
 
     private function generatePayload(object $event): Payload
@@ -110,9 +128,19 @@ class JobsObserver extends BaseObserver
         if ($event->job instanceof Job && method_exists($event->job, 'payload')) {
             $payload = $event->job->payload();
 
-            return isset($payload['data']['command'])
-                ? unserialize($payload['data']['command'], ['allowed_classes' => true])
-                : $event->job;
+            if (! isset($payload['data']['command'])) {
+                return $event->job;
+            }
+
+            $command = $payload['data']['command'];
+
+            return rescue(
+                static fn (): mixed => is_string($command) && str_starts_with($command, 'O:')
+                    ? unserialize($command, ['allowed_classes' => true])
+                    : Arr::except($payload, 'data.command'),
+                static fn (): array => Arr::except($payload, 'data.command'),
+                report: false
+            );
         }
 
         return $event->job;

@@ -10,7 +10,7 @@ final class LensSecurity
 {
     private const array NOT_DUMPS = [
         'patch', 'context', 'time_track', 'json_validate', 'validate',
-        'jobs', 'log_application', 'profiler', 'mail', 'brain', 'http', 'too_large',
+        'jobs', 'log_application', 'mail', 'brain', 'http', 'too_large',
         'clear', 'cleared', 'removed', 'gate', 'cache', 'command', 'schedule', 'lens_screen', 'lens_span',
     ];
 
@@ -30,6 +30,7 @@ final class LensSecurity
             'cache' => 'cache',
             'command' => 'artisan',
             'schedule' => 'artisan',
+            'profiler' => 'profiler',
         ];
 
         if (is_string($type) && isset($map[$type])) {
@@ -134,7 +135,7 @@ final class LensSecurity
             return true;
         }
 
-        return self::isLocalHost($host) && self::appUrlIsLocal();
+        return self::isLocalHost($host) && self::appUrlIsLocal() && LensGuard::isLocalClient($request);
     }
 
     private static function appUrlIsLocal(): bool

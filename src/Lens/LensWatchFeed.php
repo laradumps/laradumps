@@ -25,6 +25,19 @@ final class LensWatchFeed
         'dumps' => ['TIME', 'VALUE', 'WHERE'],
     ];
 
+    public static function changed(string &$signature): bool
+    {
+        clearstatcache();
+        $files = glob(LensStore::directory().DIRECTORY_SEPARATOR.'*.jsonl');
+        $previous = $signature;
+        $signature = implode('|', array_map(
+            static fn (string $file): string => basename($file).':'.(int) @filesize($file).':'.(int) @filemtime($file),
+            is_array($files) ? $files : [],
+        ));
+
+        return $signature !== $previous;
+    }
+
     /** @return WatchSnapshot */
     public static function snapshot(?string $queriesOf = null): array
     {
