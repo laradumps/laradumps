@@ -17,7 +17,7 @@ final class LensProfiler
     {
         return Lens::recordsTab('profiler')
             && Config::lensObserver('profiler')
-            && (!Config::observer('profiler') || !boolval(Config::get('app.observers.profiler.auto_middleware', false)));
+            && (! Config::observer('profiler') || ! boolval(Config::get('app.observers.profiler.auto_middleware', false)));
     }
 
     public static function start(Request $request): void
