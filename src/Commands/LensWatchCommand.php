@@ -21,7 +21,7 @@ class LensWatchCommand extends LensReadCommand
     {
         $interval = max(100, (int) (is_numeric($this->option('interval')) ? $this->option('interval') : 500));
 
-        if ($this->option('lines') === true || $this->option('once') === true || ! $this->input->isInteractive() || ! stream_isatty(STDIN) || ! stream_isatty(STDOUT)) {
+        if ($this->option('lines') === true || $this->option('once') === true || PHP_OS_FAMILY === 'Windows' || ! $this->input->isInteractive() || ! stream_isatty(STDIN) || ! stream_isatty(STDOUT)) {
             return $this->lines($interval, $this->option('once') === true);
         }
 
