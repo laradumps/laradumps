@@ -4,6 +4,7 @@ namespace LaraDumps\LaraDumps\Observers;
 
 use Illuminate\Broadcasting\BroadcastEvent;
 use Illuminate\Notifications\Events\{NotificationFailed, NotificationSent};
+use Illuminate\Queue\Events\JobQueued;
 use Illuminate\Support\Facades\Event;
 use LaraDumps\LaraDumps\Lens\Lens;
 use LaraDumps\LaraDumpsCore\Actions\Config;
@@ -24,7 +25,11 @@ class NotificationObserver extends BaseObserver
     {
         Event::listen(NotificationSent::class, $this->timed($this->recordSent(...)));
         Event::listen(NotificationFailed::class, $this->timed($this->recordFailed(...)));
-        Event::listen(BroadcastEvent::class, $this->timed($this->recordBroadcast(...)));
+        Event::listen(JobQueued::class, $this->timed(function (JobQueued $event): void {
+            if ($event->job instanceof BroadcastEvent) {
+                $this->recordBroadcast($event->job);
+            }
+        }));
     }
 
     private function recordSent(NotificationSent $event): void
@@ -76,13 +81,13 @@ class NotificationObserver extends BaseObserver
             );
     }
 
-    private function recordBroadcast(mixed $event): void
+    private function recordBroadcast(BroadcastEvent $job): void
     {
-        if (! is_object($event) || ! $this->shouldRecord()) {
+        if (! $this->shouldRecord()) {
             return;
         }
 
-        $inner = property_exists($event, 'event') && is_object($event->event) ? $event->event : $event;
+        $inner = is_object($job->event) ? $job->event : $job;
         $channels = method_exists($inner, 'broadcastOn') ? (array) $inner->broadcastOn() : [];
         $channelNames = array_map($this->formatBroadcastChannel(...), $channels);
         $target = implode(', ', $channelNames);
