@@ -33,7 +33,10 @@ class LensMiddleware
 
         Lens::addOverhead(hrtime(true) - $lensStart);
 
+        LensProfiler::start($request);
+
         $response = $next($request);
+        LensProfiler::finalize();
         $this->finalizeResponse($request, $response, $requestId, $page, $browser, $paused, $startedAt, $lensStart);
 
         return $response;
@@ -182,6 +185,7 @@ class LensMiddleware
     private function store(Request $request, mixed $response): void
     {
         try {
+            LensProfiler::flush();
             $pending = Lens::end();
             if ($pending === null || ($pending['payloads'] === [] && LensRecordBuilder::isAsset($request, $response))) {
                 return;

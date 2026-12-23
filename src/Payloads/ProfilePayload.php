@@ -13,7 +13,9 @@ class ProfilePayload extends Payload
         private readonly ?float $endTime,
         private readonly float $totalDurationMs,
         private readonly array $entries,
-        private readonly array $summary
+        private readonly array $summary,
+        private readonly ?float $wallDurationMs = null,
+        private readonly ?float $overheadMs = null,
     ) {}
 
     public static function fromProfileData(array $data): self
@@ -25,7 +27,9 @@ class ProfilePayload extends Payload
             endTime: $data['end_time'],
             totalDurationMs: $data['total_duration_ms'],
             entries: $data['entries'],
-            summary: $data['summary']
+            summary: $data['summary'],
+            wallDurationMs: $data['wall_duration_ms'] ?? null,
+            overheadMs: $data['overhead_ms'] ?? null,
         );
     }
 
@@ -44,6 +48,8 @@ class ProfilePayload extends Payload
             'total_duration_ms' => $this->totalDurationMs,
             'entries' => $this->entries,
             'summary' => $this->summary,
+            'wall_duration_ms' => $this->wallDurationMs,
+            'overhead_ms' => $this->overheadMs,
         ];
     }
 

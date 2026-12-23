@@ -11,7 +11,7 @@ final class LensYamlObservers
     /** @var list<string> */
     public const array KEYS = [
         'queries', 'gate', 'cache', 'commands', 'scheduled_commands', 'livewire', 'inertia',
-        'eloquent', 'events', 'views', 'notifications', 'request', 'history',
+        'eloquent', 'events', 'views', 'notifications', 'request', 'history', 'profiler',
     ];
 
     /** @return array<string, bool> */

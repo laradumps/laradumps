@@ -39,6 +39,7 @@ it('parses the config yaml base file: every observer with settings carries them'
                 'notifications' => false,
                 'request' => false,
                 'history' => false,
+                'profiler' => false,
             ],
         ]);
 });

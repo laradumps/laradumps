@@ -60,6 +60,8 @@ class LaraDumpsServiceProvider extends ServiceProvider
             $this->bootPlugins();
 
             $this->bootLens();
+
+            $this->registerProfileMiddleware();
         }
 
         $this->commands([InitCommand::class, CheckCommand::class, LensRequestsCommand::class, LensQueriesCommand::class, LensCompareCommand::class, LensContextCommand::class, LensInstallCommand::class, LensWatchCommand::class]);
@@ -140,7 +142,6 @@ class LaraDumpsServiceProvider extends ServiceProvider
         app(NotificationObserver::class)->register();
         app(RouteInspectorObserver::class)->register();
 
-        $this->registerProfileMiddleware();
         $this->bootBuffer();
     }
 

@@ -67,6 +67,7 @@ it('migrates a v1 config, keeps a backup and backfills missing keys using the re
                 'notifications' => false,
                 'request' => false,
                 'history' => false,
+                'profiler' => false,
             ])
             ->and($written['project']['path'])->toBe('/my/project/')
             ->and($written['app']['observers']['dump'])->toBeTrue()
