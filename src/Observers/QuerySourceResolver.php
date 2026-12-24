@@ -69,6 +69,27 @@ final class QuerySourceResolver
     }
 
     /**
+     * @param  array<int, array<string, mixed>>  $frames
+     * @return null|array{file: string, line: int}
+     */
+    public static function appFrame(array $frames): ?array
+    {
+        $skipped = self::skippedPaths();
+        $paths = self::sourcePaths();
+        $isWindows = DIRECTORY_SEPARATOR === '\\';
+
+        foreach ($frames as $frame) {
+            $status = self::inspectFrame($frame, $skipped, $paths, $isWindows);
+
+            if (is_array($status) && self::isAppSource($status[0]['file'], $paths['vendor'], $status[1], $frame)) {
+                return $status[0];
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * @param  array<string, mixed>  $frame
      * @param  array{0: array{file: string, line: int}, 1: bool}  $status
      * @param  null|array{file: string, line: int}  $source
