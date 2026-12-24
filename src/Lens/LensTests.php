@@ -3,14 +3,19 @@
 namespace LaraDumps\LaraDumps\Lens;
 
 use PHPUnit\Event\Code\{Test, TestMethod, Throwable as TestThrowable};
-use PHPUnit\Event\Test\{Errored, ErroredSubscriber, Failed, FailedSubscriber, Finished, FinishedSubscriber, Prepared, PreparedSubscriber};
+use PHPUnit\Event\Test\{Errored, ErroredSubscriber, Failed, FailedSubscriber, Finished, FinishedSubscriber, PreparationStarted, PreparationStartedSubscriber, Prepared, PreparedSubscriber};
 use PHPUnit\Runner\Extension\{Extension, Facade, ParameterCollection};
 use PHPUnit\TextUI\Configuration\Configuration;
 
 final class LensTests implements Extension
 {
+    private const string APP_FRAME = '/^(?!.*[\/\\\\]vendor[\/\\\\])(.+):(\d+)$/m';
+
     /** @var null|array{record: string, name: string, file: string, line: int, status: int, error: string} */
     private static ?array $capture = null;
+
+    /** @var null|array{float, int} */
+    private static ?array $preparing = null;
 
     private static ?string $directory = null;
 
@@ -22,6 +27,13 @@ final class LensTests implements Extension
         self::$keepPassed = $parameters->has('all') && filter_var($parameters->get('all'), FILTER_VALIDATE_BOOLEAN);
 
         $facade->registerSubscribers(
+            new class() implements PreparationStartedSubscriber
+            {
+                public function notify(PreparationStarted $event): void
+                {
+                    LensTests::prepare();
+                }
+            },
             new class() implements PreparedSubscriber
             {
                 public function notify(Prepared $event): void
@@ -33,14 +45,14 @@ final class LensTests implements Extension
             {
                 public function notify(Failed $event): void
                 {
-                    LensTests::outcome(500, $event->throwable());
+                    LensTests::failed($event->test(), $event->throwable());
                 }
             },
             new class() implements ErroredSubscriber
             {
                 public function notify(Errored $event): void
                 {
-                    LensTests::outcome(500, $event->throwable());
+                    LensTests::failed($event->test(), $event->throwable());
                 }
             },
             new class() implements FinishedSubscriber
@@ -53,31 +65,55 @@ final class LensTests implements Extension
         );
     }
 
-    public static function start(Test $test): void
+    public static function prepare(): void
     {
+        self::$preparing = [microtime(true), hrtime(true)];
+    }
+
+    public static function start(Test $test, ?float $startedAt = null, ?int $startHrtime = null): void
+    {
+        self::$preparing = null;
+
         if (Lens::recording() || ! Lens::debug()) {
             return;
         }
 
         self::$directory = LensStore::directory();
         $record = bin2hex(random_bytes(8));
-        Lens::begin($record);
+        Lens::begin($record, $startedAt, $startHrtime);
         [$file, $line] = self::sourceOf($test);
         self::$capture = ['record' => $record, 'name' => self::nameOf($test), 'file' => $file, 'line' => $line, 'status' => 0, 'error' => ''];
     }
 
-    public static function outcome(int $status, ?TestThrowable $throwable = null): void
+    public static function failed(Test $test, TestThrowable $throwable): void
     {
-        if (self::$capture === null) {
+        if (self::$preparing === null) {
+            self::outcome(500, $throwable);
+
+            return;
+        }
+
+        self::start($test, ...self::$preparing);
+        self::outcome(500, $throwable, setup: true);
+        self::finish();
+    }
+
+    public static function outcome(int $status, ?TestThrowable $throwable = null, bool $setup = false): void
+    {
+        if (self::$capture === null || self::$capture['status'] === 500) {
             return;
         }
 
         self::$capture['status'] = $status;
         self::$capture['error'] = $throwable?->message() ?? '';
 
-        $file = preg_quote(self::$capture['file'], '/');
-        if ($throwable instanceof TestThrowable && preg_match('/^'.$file.':(\d+)$/m', $throwable->stackTrace(), $match) === 1) {
-            self::$capture['line'] = (int) $match[1];
+        $trace = $throwable?->stackTrace() ?? '';
+        $found = preg_match('/^('.preg_quote(self::$capture['file'], '/').'):(\d+)$/m', $trace, $match) === 1
+            || ($setup && preg_match(self::APP_FRAME, $trace, $match) === 1);
+
+        if ($found) {
+            self::$capture['file'] = $match[1];
+            self::$capture['line'] = (int) $match[2];
         }
     }
 

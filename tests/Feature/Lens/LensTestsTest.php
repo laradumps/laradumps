@@ -5,6 +5,7 @@ use LaraDumps\LaraDumps\Lens\{Lens, LensStore, LensTests};
 use PHPUnit\Event\Code\{TestDox, TestMethod, ThrowableBuilder};
 use PHPUnit\Event\TestData\TestDataCollection;
 use PHPUnit\Metadata\MetadataCollection;
+use Symfony\Component\Process\Process;
 
 beforeEach(function () {
     $this->tempDir = sys_get_temp_dir().'/laradumps_lens_tests_'.bin2hex(random_bytes(6));
@@ -104,6 +105,72 @@ it('points a failed test at the line that failed', function () {
     LensTests::finish();
 
     expect(LensStore::backend()[0]['route'])->toBe(__FILE__.':'.$line);
+});
+
+it('stores a test whose setup fails once and leaves nothing open for the next test', function () {
+    LensTests::prepare();
+    DB::select('select 0');
+    $line = __LINE__ + 1;
+    LensTests::failed(lensTestMethod(file: __FILE__), ThrowableBuilder::from(new RuntimeException('broken setup')));
+    $open = Lens::recording();
+    LensTests::failed(lensTestMethod(file: __FILE__), ThrowableBuilder::from(new RuntimeException('broken teardown')));
+    LensTests::finish();
+
+    $records = LensStore::backend();
+
+    expect($open)->toBeFalse()
+        ->and($records)->toHaveCount(1)
+        ->and($records[0])->toMatchArray(['route' => __FILE__.':'.$line, 'status' => 500, 'exception' => 'broken setup', 'payloads' => []]);
+});
+
+it('points a setup that fails outside the test file at the line that failed', function () {
+    LensTests::prepare();
+    $line = __LINE__ + 1;
+    LensTests::failed(lensTestMethod(), ThrowableBuilder::from(new RuntimeException('broken shared setup')));
+
+    expect(LensStore::backend()[0]['route'])->toBe(__FILE__.':'.$line);
+});
+
+it('keeps the queries of the setup out of a failed test', function () {
+    LensTests::prepare();
+    DB::select('select 0');
+    LensTests::start(lensTestMethod());
+    DB::select('select 1');
+    LensTests::failed(lensTestMethod(), ThrowableBuilder::from(new RuntimeException('boom')));
+    LensTests::finish();
+
+    expect(array_column(LensStore::backend()[0]['payloads'], 'type'))->toBe(['queries']);
+});
+
+it('keeps the first failure of a test that also breaks in its teardown', function () {
+    LensTests::start(lensTestMethod());
+    LensTests::failed(lensTestMethod(), ThrowableBuilder::from(new RuntimeException('body')));
+    LensTests::failed(lensTestMethod(), ThrowableBuilder::from(new RuntimeException('teardown')));
+    LensTests::finish();
+
+    expect(array_column(LensStore::backend(), 'exception'))->toBe(['body']);
+});
+
+it('records what a real Pest run reports, setup and teardown included', function () {
+    $fixture = 'tests/Fixtures/LensTests/broken-setup.php';
+    $root = dirname(__DIR__, 3);
+    $run = new Process([PHP_BINARY, 'vendor/bin/pest', '--configuration', dirname($fixture).'/phpunit.xml', $fixture], $root, ['LENS_TESTS_DIR' => $this->tempDir]);
+    $run->run();
+
+    $records = array_map(fn (array $record): array => [
+        substr($record['path'], (int) strrpos($record['path'], 'it ')),
+        basename($record['route']),
+        strtok($record['exception'], "\n"),
+        count($record['payloads']),
+    ], LensStore::backend());
+
+    expect($records)->toBe([
+        ['it breaks in the setup', 'broken-setup.php:15', 'broken setup', 0],
+        ['it asserts in the setup', 'broken-setup.php:21', 'Failed asserting that two strings are identical.', 0],
+        ['it breaks twice', 'broken-setup.php:27', 'first failure', 0],
+        ['it breaks in the teardown', 'broken-setup.php:40', 'broken teardown', 0],
+        ['it fails after two queries', 'broken-setup.php:53', 'Failed asserting that two strings are identical.', 2],
+    ], $run->getOutput());
 });
 
 it('reads the test file of a Pest test', function () {
