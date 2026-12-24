@@ -55,7 +55,7 @@ final class LensUpdateRunner
     /** @return array{state: 'idle'|'running'|'done'|'failed', log: string} */
     public static function status(): array
     {
-        $started = LensUpdates::readJson(LensUpdates::path('update.json'))['started_at'] ?? null;
+        $started = LensFile::readJson(LensUpdates::path('update.json'))['started_at'] ?? null;
         if (! is_int($started)) {
             return ['state' => 'idle', 'log' => ''];
         }

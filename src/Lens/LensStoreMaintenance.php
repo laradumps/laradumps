@@ -151,16 +151,10 @@ final class LensStoreMaintenance
 
     public static function dropHistoryOlderThan(float $cutoff): void
     {
-        $handle = @fopen(LensHistory::file(), 'c+');
-        if ($handle === false) {
-            return;
-        }
-
-        try {
-            @flock($handle, LOCK_EX);
+        LensFile::rewrite(LensHistory::file(), static function (mixed $handle) use ($cutoff): ?string {
             $first = fgets($handle);
             if ($first === false || self::startedAt($first) >= $cutoff) {
-                return;
+                return null;
             }
 
             $kept = '';
@@ -168,13 +162,8 @@ final class LensStoreMaintenance
                 $kept .= $kept !== '' || self::startedAt($line) >= $cutoff ? $line : '';
             }
 
-            ftruncate($handle, 0);
-            rewind($handle);
-            fwrite($handle, $kept);
-        } finally {
-            @flock($handle, LOCK_UN);
-            fclose($handle);
-        }
+            return $kept;
+        });
     }
 
     private static function startedAt(string $line): float

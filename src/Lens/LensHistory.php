@@ -153,32 +153,16 @@ final class LensHistory
     /** @return list<string> */
     private static function newestFirst(): array
     {
-        $content = @file_get_contents(self::file());
-        if (! is_string($content) || $content === '') {
-            return [];
-        }
-
-        return array_reverse(array_values(array_filter(explode("\n", $content), static fn (string $line): bool => $line !== '')));
+        return array_reverse(array_values(array_filter(explode("\n", (string) LensFile::read(self::file())), static fn (string $line): bool => $line !== '')));
     }
 
     private static function keepNewestHalf(string $file): void
     {
-        $handle = @fopen($file, 'c+');
-        if ($handle === false) {
-            return;
-        }
-
-        try {
-            @flock($handle, LOCK_EX);
+        LensFile::rewrite($file, static function (mixed $handle): string {
             fseek($handle, -intdiv(self::MAX_BYTES, 2), SEEK_END);
             fgets($handle);
-            $rest = (string) stream_get_contents($handle);
-            ftruncate($handle, 0);
-            rewind($handle);
-            fwrite($handle, $rest);
-        } finally {
-            @flock($handle, LOCK_UN);
-            fclose($handle);
-        }
+
+            return (string) stream_get_contents($handle);
+        });
     }
 }

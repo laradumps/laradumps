@@ -36,7 +36,7 @@ final class LensUpdates
     public static function check(bool $fresh = false): array
     {
         $installed = self::installed();
-        $cache = self::readJson(self::path('updates.json'));
+        $cache = LensFile::readJson(self::path('updates.json'));
         $checkedAt = $cache['checked_at'] ?? 0;
 
         if (! $fresh && ($cache['installed'] ?? null) === $installed && is_int($checkedAt) && $checkedAt > time() - self::CACHE_SECONDS && is_array($cache['packages'] ?? null)) {
@@ -54,15 +54,6 @@ final class LensUpdates
         @file_put_contents(self::path('updates.json'), (string) json_encode(['installed' => $installed, 'checked_at' => time(), 'packages' => $packages]), LOCK_EX);
 
         return self::report($packages, time());
-    }
-
-    /** @return array<mixed> */
-    public static function readJson(string $file): array
-    {
-        $content = @file_get_contents($file);
-        $decoded = is_string($content) ? json_decode($content, true) : null;
-
-        return is_array($decoded) ? $decoded : [];
     }
 
     public static function path(string $file): string
