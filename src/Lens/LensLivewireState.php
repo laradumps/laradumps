@@ -14,17 +14,16 @@ final class LensLivewireState
             return false;
         }
 
-        $all = self::read($page);
-        $requests = is_array($all[$requestId] ?? null) ? $all[$requestId] : [];
-        $requests[$component] = ['name' => $name, 'state' => $state];
-        $all[$requestId] = $requests;
+        return LensFile::rewrite(self::path($page), static function (mixed $handle) use ($requestId, $component, $name, $state): ?string {
+            $all = LensFile::decode((string) stream_get_contents($handle));
+            $requests = is_array($all[$requestId] ?? null) ? $all[$requestId] : [];
+            $requests[$component] = ['name' => $name, 'state' => $state];
+            $all[$requestId] = $requests;
 
-        $json = json_encode($all, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
-        if ($json === false || strlen($json) > self::MAX_BYTES) {
-            return false;
-        }
+            $json = json_encode($all, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
 
-        return @file_put_contents(self::path($page), $json, LOCK_EX) !== false;
+            return $json === false || strlen($json) > self::MAX_BYTES ? null : $json;
+        });
     }
 
     /** @return list<array{id: string, type: string, body: array{name: mixed, state: mixed}}> */
@@ -34,7 +33,7 @@ final class LensLivewireState
             return [];
         }
 
-        $components = self::read($page)[$requestId] ?? null;
+        $components = LensFile::readJson(self::path($page))[$requestId] ?? null;
         $payloads = [];
         foreach (is_array($components) ? $components : [] as $id => $component) {
             if (is_array($component)) {
@@ -43,14 +42,6 @@ final class LensLivewireState
         }
 
         return $payloads;
-    }
-
-    /** @return array<mixed> */
-    private static function read(string $page): array
-    {
-        $decoded = json_decode((string) @file_get_contents(self::path($page)), true);
-
-        return is_array($decoded) ? $decoded : [];
     }
 
     private static function path(string $page): string

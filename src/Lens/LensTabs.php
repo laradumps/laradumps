@@ -57,12 +57,12 @@ final class LensTabs
         }
 
         $file = self::file('browser', $browser);
-        $current = self::read($file)[$page] ?? null;
+        $current = LensFile::readJson($file)[$page] ?? null;
         if (is_array($current) && ($current['url'] ?? null) === $url) {
             return;
         }
 
-        self::mutate($file, static function (array $pages) use ($page, $url, $landedAt): array {
+        LensFile::updateJson($file, static function (array $pages) use ($page, $url, $landedAt): array {
             $cutoff = microtime(true) - LensStore::TTL_SECONDS;
             $pages = array_filter($pages, static fn (mixed $entry): bool => is_array($entry) && ($entry['at'] ?? 0) >= $cutoff);
             $previous = is_array($pages[$page] ?? null) ? $pages[$page] : [];
@@ -95,7 +95,7 @@ final class LensTabs
 
         $cutoff = microtime(true) - LensStore::TTL_SECONDS;
         $matches = [];
-        foreach (self::read(self::file('browser', $browser)) as $page => $entry) {
+        foreach (LensFile::readJson(self::file('browser', $browser)) as $page => $entry) {
             if (is_array($entry) && ($entry['url'] ?? null) === $url && ($entry['at'] ?? 0) >= $cutoff && ! in_array((string) $page, $gone, true)) {
                 $matches[] = (string) $page;
             }
@@ -107,7 +107,7 @@ final class LensTabs
     /** @param  array{from: string, to: string, referer: ?string, at: float}  $hop */
     public static function holdRedirect(string $browser, array $hop, string $line): void
     {
-        self::mutate(self::file('redirects', $browser), static function (array $held) use ($hop, $line): array {
+        LensFile::updateJson(self::file('redirects', $browser), static function (array $held) use ($hop, $line): array {
             $held = LensRedirectChains::fresh($held, LensStore::TTL_SECONDS);
             $held[] = $hop + ['line' => $line];
 
@@ -129,7 +129,7 @@ final class LensTabs
     /** @return list<string> */
     public static function adopt(string $browser, string $page, ?string $left): array
     {
-        $entry = self::read(self::file('browser', $browser))[$page] ?? null;
+        $entry = LensFile::readJson(self::file('browser', $browser))[$page] ?? null;
         $redirects = self::file('redirects', $browser);
         if (! is_array($entry) || ($entry['adopted'] ?? false) === true || ! is_file($redirects)) {
             return [];
@@ -142,7 +142,7 @@ final class LensTabs
         }
 
         $lines = [];
-        self::mutate($redirects, static function (array $held) use ($url, $landed, $left, &$lines): array {
+        LensFile::updateJson($redirects, static function (array $held) use ($url, $landed, $left, &$lines): array {
             $held = LensRedirectChains::fresh($held, LensStore::TTL_SECONDS);
             $chain = LensRedirectChains::pick($held, $url, (float) $landed, $left);
             foreach ($chain as $index) {
@@ -153,7 +153,7 @@ final class LensTabs
             return array_values($held);
         });
 
-        self::mutate(self::file('browser', $browser), static function (array $pages) use ($page): array {
+        LensFile::updateJson(self::file('browser', $browser), static function (array $pages) use ($page): array {
             if (is_array($pages[$page] ?? null)) {
                 $pages[$page]['adopted'] = true;
             }
@@ -167,35 +167,5 @@ final class LensTabs
     private static function file(string $prefix, string $browser): string
     {
         return LensStore::directory().DIRECTORY_SEPARATOR.$prefix.'-'.$browser.'.json';
-    }
-
-    /** @return array<mixed> */
-    private static function read(string $file): array
-    {
-        $content = is_file($file) ? @file_get_contents($file) : false;
-        $decoded = is_string($content) && $content !== '' ? json_decode($content, true) : null;
-
-        return is_array($decoded) ? $decoded : [];
-    }
-
-    /** @param  callable(array<mixed>): array<mixed>  $change */
-    private static function mutate(string $file, callable $change): void
-    {
-        $handle = @fopen($file, 'c+');
-        if ($handle === false) {
-            return;
-        }
-
-        try {
-            @flock($handle, LOCK_EX);
-            $decoded = json_decode((string) stream_get_contents($handle), true);
-            $next = $change(is_array($decoded) ? $decoded : []);
-            ftruncate($handle, 0);
-            rewind($handle);
-            fwrite($handle, (string) json_encode($next));
-        } finally {
-            @flock($handle, LOCK_UN);
-            fclose($handle);
-        }
     }
 }

@@ -22,7 +22,7 @@ final class LensBaselines
     /** @return array<string, array<mixed>> */
     public static function all(): array
     {
-        return array_filter(self::read(self::FILE), is_array(...));
+        return array_filter(LensFile::readJson(self::path(self::FILE)), is_array(...));
     }
 
     /**
@@ -37,7 +37,7 @@ final class LensBaselines
         }
 
         $baseline = ['key' => $key, 'name' => $name, 'saved_at' => time()] + self::snapshot($record);
-        self::update(self::FILE, function (array $all) use ($key, $baseline): array {
+        LensFile::updateJson(self::path(self::FILE), function (array $all) use ($key, $baseline): array {
             $all[$key] = $baseline;
 
             return $all;
@@ -48,7 +48,7 @@ final class LensBaselines
 
     public static function rename(string $key, string $name): void
     {
-        self::update(self::FILE, function (array $all) use ($key, $name) {
+        LensFile::updateJson(self::path(self::FILE), function (array $all) use ($key, $name) {
             if (! is_array($all[$key] ?? null)) {
                 return;
             }
@@ -61,7 +61,7 @@ final class LensBaselines
 
     public static function remove(string $key): void
     {
-        self::update(self::FILE, function (array $all) use ($key) {
+        LensFile::updateJson(self::path(self::FILE), function (array $all) use ($key) {
             if (! isset($all[$key])) {
                 return;
             }
@@ -83,11 +83,11 @@ final class LensBaselines
         }
 
         $commit = is_array($record['git'] ?? null) ? ($record['git']['commit'] ?? null) : null;
-        $seen = self::read(self::SEEN_FILE);
+        $seen = LensFile::readJson(self::path(self::SEEN_FILE));
         $cold = ! array_key_exists($key, $seen) || $seen[$key] !== $commit;
 
         if ($cold) {
-            self::update(self::SEEN_FILE, function (array $seen) use ($key, $commit): array {
+            LensFile::updateJson(self::path(self::SEEN_FILE), function (array $seen) use ($key, $commit): array {
                 $seen[$key] = $commit;
 
                 return $seen;
@@ -116,7 +116,7 @@ final class LensBaselines
     private static function clearColdFlag(string $key, array $record): void
     {
         $times = array_intersect_key(self::snapshot($record), array_flip(['duration_ms', 'query_ms', 'memory', 'timeline']));
-        self::update(self::FILE, function (array $all) use ($key, $times): ?array {
+        LensFile::updateJson(self::path(self::FILE), function (array $all) use ($key, $times): ?array {
             $current = $all[$key] ?? null;
             if (! is_array($current)) {
                 return null;
@@ -179,45 +179,8 @@ final class LensBaselines
         return is_numeric($value) ? (float) $value : 0.0;
     }
 
-    /** @return array<string, mixed> */
-    private static function read(string $name): array
+    private static function path(string $name): string
     {
-        $raw = @file_get_contents(LensStore::directory().DIRECTORY_SEPARATOR.$name);
-        $data = is_string($raw) ? json_decode($raw, true) : null;
-
-        return is_array($data) ? $data : [];
-    }
-
-    /** @param callable(array<string, mixed>): ?array<string, mixed> $change */
-    private static function update(string $name, callable $change): void
-    {
-        $dir = LensStore::directory();
-        if (! is_dir($dir) && ! @mkdir($dir, 0755, true) && ! is_dir($dir)) {
-            return;
-        }
-
-        $handle = @fopen($dir.DIRECTORY_SEPARATOR.$name, 'c+');
-        if ($handle === false) {
-            return;
-        }
-
-        try {
-            if (! flock($handle, LOCK_EX)) {
-                return;
-            }
-
-            $data = json_decode((string) stream_get_contents($handle), true);
-            $next = $change(is_array($data) ? $data : []);
-            if ($next !== null) {
-                ftruncate($handle, 0);
-                rewind($handle);
-                fwrite($handle, (string) json_encode($next, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
-                fflush($handle);
-            }
-
-            flock($handle, LOCK_UN);
-        } finally {
-            fclose($handle);
-        }
+        return LensStore::directory().DIRECTORY_SEPARATOR.$name;
     }
 }

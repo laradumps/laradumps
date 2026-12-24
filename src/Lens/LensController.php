@@ -8,125 +8,67 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class LensController
 {
-    private const array ROUTES = [
-        ['GET', '#^loader\.js$#', 'loader'],
-        ['GET', '#^page\.js$#', 'pageScript'],
-        ['GET', '#^livewire\.js$#', 'livewire'],
-        ['GET', '#^inertia\.js$#', 'inertia'],
-        ['GET', '#^app\.js$#', 'app'],
-        ['GET', '#^tab$#', 'tab'],
-        ['GET', '#^manifest\.webmanifest$#', 'manifest'],
-        ['GET', '#^sw\.js$#', 'serviceWorker'],
-        ['GET', '#^icon-(192|512)\.png$#', 'icon'],
-        ['GET', '#^pages/([^/]+)$#', 'page'],
-        ['GET', '#^pages/([^/]+)/records$#', 'records'],
-        ['GET', '#^pages/([^/]+)/history$#', 'history'],
-        ['DELETE', '#^pages/([^/]+)/history$#', 'clearHistory'],
-        ['GET', '#^pages/([^/]+)/explain/([^/]+)/([^/]+)$#', 'explain'],
-        ['GET', '#^pages/([^/]+)/flags$#', 'flags'],
-        ['GET', '#^pages/([^/]+)/baselines$#', 'baselines'],
-        ['POST', '#^pages/([^/]+)/baselines$#', 'saveBaseline'],
-        ['PATCH', '#^pages/([^/]+)/baselines$#', 'renameBaseline'],
-        ['DELETE', '#^pages/([^/]+)/baselines$#', 'removeBaseline'],
-        ['GET', '#^pages/([^/]+)/compare/([^/]+)$#', 'compareMarkdown'],
-        ['POST', '#^pages/([^/]+)/sync-config$#', 'syncConfig'],
-        ['POST', '#^pages/([^/]+)/observers$#', 'updateObserver'],
-        ['POST', '#^pages/([^/]+)/store$#', 'updateStore'],
-        ['POST', '#^pages/([^/]+)/livewire-state$#', 'livewireState'],
-        ['GET', '#^pages/([^/]+)/updates$#', 'updates'],
-        ['POST', '#^pages/([^/]+)/updates$#', 'runUpdate'],
-        ['GET', '#^pages/([^/]+)/updates/status$#', 'updateStatus'],
-    ];
-
     public function handle(Request $request, string $path): Response
     {
         $method = $request->getMethod() === 'HEAD' ? 'GET' : $request->getMethod();
 
-        foreach (self::ROUTES as [$verb, $pattern, $action]) {
-            if ($verb !== $method || preg_match($pattern, $path, $match) !== 1) {
-                continue;
-            }
+        if (str_starts_with($path, 'pages/')) {
+            [, $page, $action] = explode('/', $path, 3) + ['', '', ''];
+            LensHttpResponder::authorize($request, $page);
 
-            return $this->dispatch($action, $request, array_slice($match, 1));
+            return $this->pageAction($request, $page, $method.' '.$action);
+        }
+
+        return match ($method.' '.$path) {
+            'GET loader.js', 'GET page.js', 'GET livewire.js', 'GET inertia.js' => LensAssetResponder::script($path),
+            'GET app.js' => LensAssetResponder::app($request),
+            'GET tab' => LensAssetResponder::tabFor($request),
+            'GET manifest.webmanifest' => LensAssetResponder::manifest(),
+            'GET sw.js' => LensAssetResponder::serviceWorker(),
+            'GET icon-192.png' => LensAssetResponder::icon('192'),
+            'GET icon-512.png' => LensAssetResponder::icon('512'),
+            default => abort(404),
+        };
+    }
+
+    private function pageAction(Request $request, string $page, string $action): Response
+    {
+        return match ($action) {
+            'GET ' => $this->page($request, $page),
+            'GET records' => $this->records($request, $page),
+            'GET history' => $this->history($request),
+            'DELETE history' => $this->clearHistory($request),
+            'GET flags' => $this->json($request, ['flags' => LensFlags::catalog()]),
+            'GET baselines' => $this->baselines($request),
+            'POST baselines' => $this->saveBaseline($request, $page),
+            'PATCH baselines' => $this->renameBaseline($request),
+            'DELETE baselines' => $this->removeBaseline($request),
+            'POST sync-config' => $this->syncConfig($request),
+            'POST observers' => $this->updateObserver($request),
+            'POST store' => $this->updateStore($request),
+            'POST livewire-state' => $this->livewireState($request, $page),
+            'GET updates' => $this->json($request, LensUpdates::check($request->boolean('fresh'))),
+            'POST updates' => $this->json($request, LensUpdateRunner::run()),
+            'GET updates/status' => $this->json($request, LensUpdateRunner::status()),
+            default => $this->recordAction($request, $page, $action),
+        };
+    }
+
+    private function recordAction(Request $request, string $page, string $action): Response
+    {
+        if (preg_match('#^GET explain/([^/]+)/([^/]+)$#D', $action, $match) === 1) {
+            return $this->explain($request, $page, $match[1], $match[2]);
+        }
+
+        if (preg_match('#^GET compare/([^/]+)$#D', $action, $match) === 1) {
+            return $this->compareMarkdown($request, $page, $match[1]);
         }
 
         abort(404);
     }
 
-    /** @param list<string> $args */
-    private function dispatch(string $action, Request $request, array $args): Response
+    private function page(Request $request, string $page): Response
     {
-        return match ($action) {
-            'loader' => $this->loader(),
-            'pageScript' => LensAssetResponder::script('page.js'),
-            'livewire' => $this->livewire(),
-            'inertia' => LensAssetResponder::script('inertia.js'),
-            'app' => $this->app($request),
-            'tab' => $this->tab($request),
-            'manifest' => $this->manifest(),
-            'serviceWorker' => $this->serviceWorker(),
-            'icon' => $this->icon($args[0] ?? '192'),
-            'page' => $this->page($request, $args[0] ?? ''),
-            'records' => $this->records($request, $args[0] ?? ''),
-            'history' => $this->history($request, $args[0] ?? ''),
-            'clearHistory' => $this->clearHistory($request, $args[0] ?? ''),
-            'explain' => $this->explain($request, $args[0] ?? '', $args[1] ?? '', $args[2] ?? ''),
-            'flags' => $this->flags($request, $args[0] ?? ''),
-            'baselines' => $this->baselines($request, $args[0] ?? ''),
-            'saveBaseline' => $this->saveBaseline($request, $args[0] ?? ''),
-            'renameBaseline' => $this->renameBaseline($request, $args[0] ?? ''),
-            'removeBaseline' => $this->removeBaseline($request, $args[0] ?? ''),
-            'compareMarkdown' => $this->compareMarkdown($request, $args[0] ?? '', $args[1] ?? ''),
-            'syncConfig' => $this->syncConfig($request, $args[0] ?? ''),
-            'updateObserver' => $this->updateObserver($request, $args[0] ?? ''),
-            'updateStore' => $this->updateStore($request, $args[0] ?? ''),
-            'livewireState' => $this->livewireState($request, $args[0] ?? ''),
-            'updates' => $this->updates($request, $args[0] ?? ''),
-            'runUpdate' => $this->runUpdate($request, $args[0] ?? ''),
-            'updateStatus' => $this->updateStatus($request, $args[0] ?? ''),
-            default => abort(404),
-        };
-    }
-
-    public function loader(): Response
-    {
-        return LensAssetResponder::script('loader.js');
-    }
-
-    public function livewire(): Response
-    {
-        return LensAssetResponder::script('livewire.js');
-    }
-
-    public function app(Request $request): Response
-    {
-        return LensAssetResponder::app($request);
-    }
-
-    public function tab(Request $request): Response
-    {
-        return LensAssetResponder::tabFor($request);
-    }
-
-    public function manifest(): Response
-    {
-        return LensAssetResponder::manifest();
-    }
-
-    public function serviceWorker(): Response
-    {
-        return LensAssetResponder::serviceWorker();
-    }
-
-    public function icon(string $size): Response
-    {
-        return LensAssetResponder::icon($size);
-    }
-
-    public function page(Request $request, string $page): Response
-    {
-        $this->authorize($request, $page);
-
         LensStore::cleanupDue();
 
         LensTabs::adoptInto($request, $page);
@@ -189,10 +131,8 @@ final class LensController
         return $data;
     }
 
-    public function syncConfig(Request $request, string $page): Response
+    private function syncConfig(Request $request): Response
     {
-        $this->authorize($request, $page);
-
         $changed = Config::sync();
 
         return $this->json($request, [
@@ -202,10 +142,8 @@ final class LensController
         ]);
     }
 
-    public function updateObserver(Request $request, string $page): Response
+    private function updateObserver(Request $request): Response
     {
-        $this->authorize($request, $page);
-
         $error = LensYamlObservers::update($request->input('observer'), $request->input('enabled'));
         if ($error !== null) {
             return $this->json($request, ['error' => $error], 422);
@@ -219,40 +157,15 @@ final class LensController
         ]);
     }
 
-    public function updateStore(Request $request, string $page): Response
+    private function updateStore(Request $request): Response
     {
-        $this->authorize($request, $page);
-
         [$status, $body] = LensStoreMaintenance::update($request->input('limit_mb'));
 
         return $this->json($request, $body, $status);
     }
 
-    public function updates(Request $request, string $page): Response
+    private function records(Request $request, string $page): Response
     {
-        $this->authorize($request, $page);
-
-        return $this->json($request, LensUpdates::check($request->boolean('fresh')));
-    }
-
-    public function runUpdate(Request $request, string $page): Response
-    {
-        $this->authorize($request, $page);
-
-        return $this->json($request, LensUpdateRunner::run());
-    }
-
-    public function updateStatus(Request $request, string $page): Response
-    {
-        $this->authorize($request, $page);
-
-        return $this->json($request, LensUpdateRunner::status());
-    }
-
-    public function records(Request $request, string $page): Response
-    {
-        $this->authorize($request, $page);
-
         $ids = array_slice(explode(',', (string) $request->query('ids')), 0, 50);
         $data = LensStore::get($page);
         abort_if($data === null, 404);
@@ -263,27 +176,23 @@ final class LensController
         return $this->json($request, ['requests' => [...$found, ...LensHistory::lookup(array_values(array_diff($ids, array_column($found, 'id'))))]]);
     }
 
-    public function history(Request $request, string $page): Response
+    private function history(Request $request): Response
     {
-        $this->authorize($request, $page);
         abort_unless(LensHistory::enabled(), 404);
 
         return $this->json($request, ['requests' => LensHistory::search(LensHistory::filters($request))]);
     }
 
-    public function clearHistory(Request $request, string $page): Response
+    private function clearHistory(Request $request): Response
     {
-        $this->authorize($request, $page);
         abort_unless(LensHistory::enabled(), 404);
         LensHistory::clear();
 
         return $this->json($request, ['requests' => []]);
     }
 
-    public function explain(Request $request, string $page, string $record, string $payload): Response
+    private function explain(Request $request, string $page, string $record, string $payload): Response
     {
-        $this->authorize($request, $page);
-
         $query = null;
         foreach ([...LensStore::get($page)['requests'] ?? [], ...LensStore::jobRecords($page)] as $stored) {
             if (($stored['id'] ?? null) === $record) {
@@ -298,24 +207,13 @@ final class LensController
         return $this->json($request, $result, isset($result['error']) ? 422 : 200);
     }
 
-    public function flags(Request $request, string $page): Response
+    private function baselines(Request $request): Response
     {
-        $this->authorize($request, $page);
-
-        return $this->json($request, ['flags' => LensFlags::catalog()]);
-    }
-
-    public function baselines(Request $request, string $page): Response
-    {
-        $this->authorize($request, $page);
-
         return $this->json($request, ['baselines' => array_values(LensBaselines::all())]);
     }
 
-    public function saveBaseline(Request $request, string $page): Response
+    private function saveBaseline(Request $request, string $page): Response
     {
-        $this->authorize($request, $page);
-
         $record = $this->storedRecord($page, $this->text($request->input('record')));
         abort_if($record === null, 404);
 
@@ -327,27 +225,22 @@ final class LensController
         return $this->json($request, ['baseline' => $baseline, 'baselines' => array_values(LensBaselines::all())]);
     }
 
-    public function renameBaseline(Request $request, string $page): Response
+    private function renameBaseline(Request $request): Response
     {
-        $this->authorize($request, $page);
-
         LensBaselines::rename($this->text($request->input('key')), $this->baselineName($request->input('name'), []));
 
         return $this->json($request, ['baselines' => array_values(LensBaselines::all())]);
     }
 
-    public function removeBaseline(Request $request, string $page): Response
+    private function removeBaseline(Request $request): Response
     {
-        $this->authorize($request, $page);
-
         LensBaselines::remove($this->text($request->query('key')));
 
         return $this->json($request, ['baselines' => array_values(LensBaselines::all())]);
     }
 
-    public function livewireState(Request $request, string $page): Response
+    private function livewireState(Request $request, string $page): Response
     {
-        $this->authorize($request, $page);
         abort_unless(app()->environment('local'), 404);
 
         $record = $this->text($request->input('record'));
@@ -358,10 +251,8 @@ final class LensController
         return $this->json($request, ['saved' => true]);
     }
 
-    public function compareMarkdown(Request $request, string $page, string $record): Response
+    private function compareMarkdown(Request $request, string $page, string $record): Response
     {
-        $this->authorize($request, $page);
-
         $stored = $this->storedRecord($page, $record);
         $key = $stored === null ? null : LensBaselines::keyOf($stored);
         $baseline = $key === null ? null : (LensBaselines::all()[$key] ?? null);
@@ -403,10 +294,5 @@ final class LensController
     private function json(Request $request, array $data, int $status = 200): Response
     {
         return LensHttpResponder::json($request, $data, $status);
-    }
-
-    private function authorize(Request $request, string $page): void
-    {
-        LensHttpResponder::authorize($request, $page);
     }
 }

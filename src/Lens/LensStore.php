@@ -127,19 +127,13 @@ final class LensStore
         }
 
         $file = self::filePath($page);
-        $handle = @fopen($file, 'r');
-        if ($handle === false) {
-            return null;
-        }
-
         $size = (int) @filesize($file);
         $offset = $since !== null && ctype_digit($since) && (int) $since <= $size ? (int) $since : 0;
 
-        @flock($handle, LOCK_SH);
-        fseek($handle, $offset);
-        $chunk = (string) stream_get_contents($handle);
-        @flock($handle, LOCK_UN);
-        fclose($handle);
+        $chunk = LensFile::read($file, $offset);
+        if ($chunk === null) {
+            return null;
+        }
 
         $end = strrpos($chunk, "\n");
         $chunk = $end === false ? '' : substr($chunk, 0, $end + 1);
@@ -199,52 +193,26 @@ final class LensStore
      */
     private static function trimBackend(string $file): void
     {
-        $handle = @fopen($file, 'c+');
-        if ($handle === false) {
-            return;
-        }
-
-        @flock($handle, LOCK_EX);
-        $lines = array_values(array_filter(explode("\n", (string) stream_get_contents($handle)), static fn (string $entry): bool => $entry !== ''));
-        $kept = [];
-        $bytes = 0;
-        foreach (array_reverse(array_slice($lines, -self::MAX_BACKEND_RECORDS)) as $entry) {
-            $bytes += strlen($entry) + 1;
-            if ($kept !== [] && $bytes > intdiv(self::MAX_BACKEND_BYTES, 2)) {
-                break;
+        LensFile::rewrite($file, static function (mixed $handle): string {
+            $lines = array_values(array_filter(explode("\n", (string) stream_get_contents($handle)), static fn (string $entry): bool => $entry !== ''));
+            $kept = [];
+            $bytes = 0;
+            foreach (array_reverse(array_slice($lines, -self::MAX_BACKEND_RECORDS)) as $entry) {
+                $bytes += strlen($entry) + 1;
+                if ($kept !== [] && $bytes > intdiv(self::MAX_BACKEND_BYTES, 2)) {
+                    break;
+                }
+                $kept[] = $entry;
             }
-            $kept[] = $entry;
-        }
-        ftruncate($handle, 0);
-        rewind($handle);
-        fwrite($handle, implode("\n", array_reverse($kept))."\n");
-        @flock($handle, LOCK_UN);
-        fclose($handle);
+
+            return implode("\n", array_reverse($kept))."\n";
+        });
     }
 
     /** @return list<array<string, mixed>> */
     public static function backend(?string $since = null): array
     {
-        $file = self::directory().DIRECTORY_SEPARATOR.'backend.jsonl';
-        $handle = @fopen($file, 'r');
-        if ($handle === false) {
-            return [];
-        }
-
-        @flock($handle, LOCK_SH);
-        $content = (string) stream_get_contents($handle);
-        @flock($handle, LOCK_UN);
-        fclose($handle);
-
-        /** @var list<array<string, mixed>> $records */
-        $records = [];
-        foreach (explode("\n", $content) as $line) {
-            $decoded = $line === '' ? null : json_decode($line, true);
-            if (is_array($decoded)) {
-                $records[] = $decoded;
-            }
-        }
-
+        $records = self::decodeLines((string) LensFile::read(self::directory().DIRECTORY_SEPARATOR.'backend.jsonl'));
         $records = array_slice($records, -self::MAX_BACKEND_RECORDS);
         $at = $since === null ? false : array_search($since, array_column($records, 'id'), true);
 
@@ -276,21 +244,7 @@ final class LensStore
             return;
         }
 
-        $handle = @fopen(self::filePath($page), 'c+');
-        if ($handle === false) {
-            return;
-        }
-
-        try {
-            @flock($handle, LOCK_EX);
-            $content = (string) stream_get_contents($handle);
-            ftruncate($handle, 0);
-            rewind($handle);
-            fwrite($handle, implode("\n", $lines)."\n".$content);
-        } finally {
-            @flock($handle, LOCK_UN);
-            fclose($handle);
-        }
+        LensFile::rewrite(self::filePath($page), static fn (mixed $handle): string => implode("\n", $lines)."\n".stream_get_contents($handle));
     }
 
     /** @return list<array<string, mixed>> */
