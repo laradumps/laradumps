@@ -76,6 +76,19 @@ it('returns 404 for wrong or missing HMAC token', function () {
         ->assertStatus(404);
 });
 
+it('refuses every page action without the token of this browser', function (string $method, string $action) {
+    $page = bin2hex(random_bytes(16));
+    LensStore::append($page, ['id' => 'rec', 'method' => 'GET', 'route_uri' => 'orders', 'payloads' => [], 'summary' => []]);
+
+    $this->json($method, "/_laradumps/lens/pages/{$page}{$action}")->assertNotFound();
+    $this->json($method, "/_laradumps/lens/pages/{$page}{$action}?token=".str_repeat('a', 64))->assertNotFound();
+})->with([
+    ['GET', ''], ['GET', '/records'], ['GET', '/history'], ['DELETE', '/history'], ['GET', '/explain/rec/p'], ['GET', '/flags'],
+    ['GET', '/baselines'], ['POST', '/baselines'], ['PATCH', '/baselines'], ['DELETE', '/baselines'], ['GET', '/compare/rec'],
+    ['POST', '/sync-config'], ['POST', '/observers'], ['POST', '/store'], ['POST', '/livewire-state'],
+    ['GET', '/updates'], ['POST', '/updates'], ['GET', '/updates/status'],
+]);
+
 it('returns page data JSON with no-store and nosniff headers for valid token', function () {
     $page = bin2hex(random_bytes(16));
     $token = Lens::token($page, LENS_BROWSER);
