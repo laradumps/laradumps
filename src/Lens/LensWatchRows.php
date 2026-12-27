@@ -212,7 +212,11 @@ final class LensWatchRows
     {
         $body = is_array($payload['body'] ?? null) ? $payload['body'] : [];
         $redacted = Redact::apply($payload)['value'];
-        $text = ($payload['type'] ?? null) === 'dump' ? LensContextValue::render(Redact::apply($body['dump'] ?? null)['value']) : LensContext::json($body);
+        $text = match ($payload['type'] ?? null) {
+            'dump' => LensContextValue::render(Redact::apply($body['dump'] ?? null)['value']),
+            'trace' => 'trace: '.implode(', ', LensContextBlock::calls($payload)),
+            default => LensContext::json($body),
+        };
         $src = is_array($payload['src'] ?? null) ? $payload['src'] : [];
         $file = LensContext::text($src['file'] ?? null);
         $id = LensContext::text($record['id'] ?? null);

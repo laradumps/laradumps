@@ -66,14 +66,39 @@ final class LensContextBlock
     private static function dump(array $payload, array $body, string $id, bool $full): string
     {
         $type = LensContext::text($payload['type'] ?? null);
-        $text = $type === 'dump' ? LensContextValue::render($body['dump'] ?? null) : LensContext::json($body, JSON_PRETTY_PRINT);
+        $calls = self::calls($payload, $type === 'trace' ? 0 : 1);
+        $text = match ($type) {
+            'dump' => LensContextValue::render($body['dump'] ?? null),
+            'trace' => implode("\n", $calls),
+            default => LensContext::json($body, JSON_PRETTY_PRINT),
+        };
         $lines = explode("\n", $text);
         if (! $full && count($lines) > self::DUMP_LINES) {
             $text = implode("\n", array_slice($lines, 0, self::DUMP_LINES))."\n… ".(count($lines) - self::DUMP_LINES).' more lines';
         }
         $name = LensContext::text($body['variable_name'] ?? null);
 
-        return '## '.ucfirst($type).($name !== '' ? " {$name}" : '')." · item {$id}\n".self::where($payload)."```\n{$text}\n```\n\n";
+        return '## '.ucfirst($type).($name !== '' ? " {$name}" : '')." · item {$id}\n".self::where($payload)."```\n{$text}\n```\n"
+            .($type === 'trace' || $calls === [] ? '' : "Called from:\n- ".implode("\n- ", $full ? $calls : array_slice($calls, 0, self::DUMP_LINES))."\n")."\n";
+    }
+
+    /**
+     * @param  array<mixed>  $payload
+     * @return list<string>
+     */
+    public static function calls(array $payload, int $from = 0): array
+    {
+        $calls = [];
+
+        foreach (array_slice(is_array($payload['snippet'] ?? null) ? $payload['snippet'] : [], $from) as $frame) {
+            $file = is_array($frame) ? LensInspector::relative(LensContext::text($frame['file'] ?? null)) : '';
+
+            if ($file !== '' && ! str_starts_with($file, 'vendor/') && ! str_contains($file, '/vendor/')) {
+                $calls[] = rtrim($file.':'.LensContext::text($frame['line'] ?? null).' '.LensContext::text($frame['route'] ?? null));
+            }
+        }
+
+        return $calls;
     }
 
     /** @param array<mixed> $body */
