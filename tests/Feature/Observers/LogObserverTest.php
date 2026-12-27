@@ -138,9 +138,15 @@ it('points an exception with no app frame at where it was thrown, not at public/
 })->with(['desktop app' => true, 'Lens only' => false]);
 
 it('points a plain log at the line that called it', function () {
-    $line = __LINE__ + 1;
-    $source = loggedSource(fn () => Log::info('paid'), desktop: true);
+    $file = tempnam(sys_get_temp_dir(), 'ld_log_');
+    file_put_contents($file, "<?php\n\nreturn fn () => Illuminate\\Support\\Facades\\Log::info('paid');\n");
 
-    expect($source['file'])->toEndWith('LogObserverTest.php')
-        ->and($source['line'])->toBe($line);
+    try {
+        $source = loggedSource(require $file, desktop: true);
+    } finally {
+        unlink($file);
+    }
+
+    expect($source['file'])->toEndWith(basename($file))
+        ->and($source['line'])->toBe(3);
 });
