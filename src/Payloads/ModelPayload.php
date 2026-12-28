@@ -10,9 +10,19 @@ use LaraDumps\LaraDumpsCore\Payloads\Payload;
 
 class ModelPayload extends Payload
 {
-    public function __construct(
-        protected Model $model,
-    ) {}
+    /** @var array<string, mixed> */
+    private readonly array $content;
+
+    public function __construct(Model $model)
+    {
+        $relations = $model->relationsToArray();
+
+        $this->content = [
+            'relations' => $relations !== [] ? WireEncoder::encode($relations) : [],
+            'className' => $model::class,
+            'attributes' => WireEncoder::encode($model->attributesToArray()),
+        ];
+    }
 
     public function type(): string
     {
@@ -22,12 +32,6 @@ class ModelPayload extends Payload
     /** @return array<string, mixed> */
     public function content(): array
     {
-        $relations = $this->model->relationsToArray();
-
-        return [
-            'relations' => $relations !== [] ? WireEncoder::encode($relations) : [],
-            'className' => $this->model::class,
-            'attributes' => WireEncoder::encode($this->model->attributesToArray()),
-        ];
+        return $this->content;
     }
 }

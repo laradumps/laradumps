@@ -2,7 +2,7 @@
 
 use Illuminate\Support\Facades\DB;
 use LaraDumps\LaraDumps\Commands\LensContextCommand;
-use LaraDumps\LaraDumps\Lens\{Lens, LensContext, LensInspector, LensScreens, LensStore};
+use LaraDumps\LaraDumps\Lens\{Lens, LensContext, LensInspector, LensScreens, LensStore, LensWatchRows};
 use LaraDumps\LaraDumps\Observers\QueryObserver;
 use LaraDumps\LaraDumpsCore\Actions\WireEncoder;
 use LaraDumps\LaraDumpsCore\Dispatcher\Capture;
@@ -210,4 +210,23 @@ it('reads queries the observer recorded, with no build step at end, in lens:cont
 
     $this->artisan('lens:context', ['id' => 'rec_live', '--item' => $second['id']])->expectsOutputToContain('select 8 as v')->assertSuccessful();
     $this->artisan('lens:queries', ['id' => 'rec_live'])->expectsOutputToContain('select ? as v')->assertSuccessful();
+});
+
+it('prints the path of a trace, and who called the dump it is chained to', function () {
+    $snippet = [
+        ['file' => base_path('app/Services/Price.php'), 'line' => 16, 'route' => 'App\Services\Price:total', 'snippet' => [16 => 'ds()->trace();']],
+        ['file' => base_path('vendor/laravel/framework/Route.php'), 'line' => 276, 'route' => 'Route:run', 'snippet' => []],
+        ['file' => base_path('app/Actions/Order.php'), 'line' => 17, 'route' => 'App\Actions\Order:handle', 'snippet' => []],
+    ];
+    LensStore::appendBackend(contextRecord('rec_trace', [
+        ['id' => 't1', 'type' => 'trace', 'body' => [], 'snippet' => $snippet],
+        contextDump('d1', 5000) + ['snippet' => $snippet],
+    ]));
+
+    expect(LensContext::render(LensInspector::find('rec_trace')))
+        ->toContain("## Trace · item t1\n```\napp/Services/Price.php:16 App\\Services\\Price:total\napp/Actions/Order.php:17 App\\Actions\\Order:handle\n```")
+        ->toContain("Called from:\n- app/Actions/Order.php:17 App\\Actions\\Order:handle\n")
+        ->not->toContain('vendor/laravel')
+        ->and(LensWatchRows::dumps([LensInspector::find('rec_trace')])[1]['cells'][1])
+        ->toBe('trace: app/Services/Price.php:16 App\Services\Price:total, app/Actions/Order.php:17 App\Actions\Order:handle');
 });

@@ -5,6 +5,7 @@ use LaraDumps\LaraDumps\Payloads\{LogPayload, MailablePayload, MarkdownPayload, 
 use LaraDumps\LaraDumps\Tests\Support\Classes\TestMail;
 use LaraDumps\LaraDumps\Tests\Support\Models\Dish;
 use LaraDumps\LaraDumpsCore\Actions\WireEncoder;
+use LaraDumps\LaraDumpsCore\Dispatcher\Capture;
 use LaraDumps\LaraDumpsCore\LaraDumps;
 use LaraDumps\LaraDumpsCore\Payloads\{DumpPayload, TablePayload};
 use Ramsey\Uuid\Uuid;
@@ -155,4 +156,23 @@ it('should return the correct logs to bump', function () {
             'context' => [],
         ])
         ->src->toBe(['file' => 'Test', 'line' => 1]);
+});
+
+it('sends a model with what is chained to it in one item, as the model was when dumped', function () {
+    $sent = [];
+    Capture::addSink(function (array $item) use (&$sent) {
+        $sent[] = $item;
+    }, 'model-chain-test');
+
+    $dish = Dish::query()->first();
+    $dump = ds($dish)->label('Dish')->danger()->trace();
+    $dish->name = 'Changed later';
+    unset($dump);
+    Capture::reset();
+
+    expect($sent)->toHaveCount(1)
+        ->and($sent[0]['type'])->toBe('model')
+        ->and($sent[0]['ui'])->toMatchArray(['label' => 'Dish', 'color' => 'red'])
+        ->and($sent[0]['snippet'][0]['file'])->toBe(__FILE__)
+        ->and(array_column($sent[0]['body']['attributes'][0]['ld']['k'], 1, 0)['name'])->toBe('Pastel de Nata');
 });

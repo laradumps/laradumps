@@ -85,10 +85,12 @@ class LogObserver extends BaseObserver
         ]);
 
         if ($exception instanceof \Throwable) {
+            $thrown = ['file' => $exception->getFile(), 'line' => $exception->getLine()];
+            $payload->setFrame(QuerySourceResolver::appFrame([$thrown, ...$exception->getTrace()]) ?? $thrown);
             $payload->setCodeSnippet((new CodeSnippet())->fromException($exception));
         }
 
-        $this->capture('logs', $payload, fn (): Payload => (new LaraDumps())->send($payload, queue: true));
+        $this->capture('logs', $payload, fn (): Payload => (new LaraDumps())->send($payload, withFrame: ! $exception instanceof \Throwable, queue: true));
     }
 
     /** Where it was thrown and the 5 latest frames, short enough to paste in a ticket. */
