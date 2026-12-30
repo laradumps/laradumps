@@ -1,6 +1,7 @@
 <?php
 
 use LaraDumps\LaraDumps\LaraDumpsServiceProvider;
+use LaraDumps\LaraDumpsCore\Actions\ConfigEnvironment;
 
 function exportCachedEnv(): void
 {
@@ -34,6 +35,23 @@ it('puts the cached LARADUMPS_ values back into the env when config is cached', 
         ->and($_ENV['LARADUMPS_DISPATCHER'])->toBe('curl')
         ->and(getenv('LARADUMPS_LENS'))->toBe('true')
         ->and(getenv('APP_KEY'))->not->toBe('nope');
+});
+
+it('keeps Lens off when .env turns it off and the config is cached', function () {
+    $_ENV['LARADUMPS_LENS'] = 'false';
+
+    try {
+        config(['laradumps.env' => (require __DIR__.'/../../resources/config/laradumps.php')['env']]);
+        unset($_ENV['LARADUMPS_LENS']);
+        expect(ConfigEnvironment::envOverride('lens.enabled'))->toBeNull();
+
+        exportCachedEnv();
+
+        expect(ConfigEnvironment::envOverride('lens.enabled'))->toBeFalse();
+    } finally {
+        unset($_ENV['LARADUMPS_LENS']);
+        putenv('LARADUMPS_LENS');
+    }
 });
 
 it('keeps a real env var and does nothing without a config cache', function () {
