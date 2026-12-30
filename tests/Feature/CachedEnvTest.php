@@ -54,6 +54,21 @@ it('keeps Lens off when .env turns it off and the config is cached', function ()
     }
 });
 
+it('adds the names a config published by an older version does not list', function () {
+    app()->instance('config_loaded_from_cache', false);
+    $_ENV['LARADUMPS_LENS'] = 'false';
+    config(['laradumps' => ['env' => ['LARADUMPS_DISPATCHER' => 'null', 'MINE' => 1], 'queries' => ['ignore_routes_patterns' => ['admin/*']]]]);
+
+    try {
+        (new LaraDumpsServiceProvider(app()))->register();
+
+        expect(config('laradumps.env'))->toMatchArray(['LARADUMPS_LENS' => false, 'LARADUMPS_DISPATCHER' => 'null', 'MINE' => 1])
+            ->and(config('laradumps.queries'))->toBe(['ignore_routes_patterns' => ['admin/*']]);
+    } finally {
+        unset($_ENV['LARADUMPS_LENS']);
+    }
+});
+
 it('keeps a real env var and does nothing without a config cache', function () {
     config(['laradumps.env' => ['LARADUMPS_DISPATCHER' => 'cached']]);
 

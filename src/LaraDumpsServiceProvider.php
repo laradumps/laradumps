@@ -72,10 +72,9 @@ class LaraDumpsServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->mergeConfigFrom(
-            __DIR__.'/../resources/config/laradumps.php',
-            'laradumps'
-        );
+        $config = __DIR__.'/../resources/config/laradumps.php';
+        $this->mergeConfigFrom($config, 'laradumps');
+        config(['laradumps.env' => (array) config('laradumps.env') + (require $config)['env']]);
 
         $this->exportCachedEnv();
 
