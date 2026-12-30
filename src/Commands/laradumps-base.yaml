@@ -44,6 +44,8 @@ lens:
   slow_query_ms: 100
   max_entries: 50
   max_total_entries: 300
+  store_mb: 10
+  dev_tab: true
   observers:
     queries: true
     gate: false

@@ -103,3 +103,16 @@ it('is a no-op when the file already matches the schema', function () {
         expect(Config::sync(DefaultConfig::toArray()))->toBeFalse();
     });
 });
+
+it('keeps the Lens settings the package reads when the yaml is synced', function () {
+    $current = array_replace_recursive(DefaultConfig::toArray(), [
+        'lens' => ['store_mb' => 50, 'dev_tab' => false],
+    ]);
+
+    withTempLaradumpsConfig($current, function ($file) {
+        Config::sync(DefaultConfig::toArray());
+
+        expect(Yaml::parseFile($file)['lens'])->toMatchArray(['store_mb' => 50, 'dev_tab' => false])
+            ->and(Config::pendingSync(DefaultConfig::toArray())['removed'])->toBe([]);
+    });
+});
