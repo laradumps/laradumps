@@ -8,8 +8,8 @@ use LaraDumps\LaraDumps\Lens\LensPlugins;
 use LaraDumps\LaraDumps\Payloads\BrainPayload;
 use LaraDumps\LaraDumpsCore\Actions\WireEncoder;
 use LaraDumps\LaraDumpsCore\Payloads\Payload;
+use LaraDumps\LaraDumpsCore\Support\Frame;
 use ReflectionClass;
-use Spatie\Backtrace\{Backtrace, Frame};
 
 class BrainObserver extends BaseObserver
 {
@@ -72,7 +72,7 @@ class BrainObserver extends BaseObserver
 
         $payload->setFrame($frame instanceof Frame ? [
             'file' => $frame->file,
-            'line' => $frame->lineNumber,
+            'line' => $frame->line,
         ] : [
             'file' => 'unknown',
             'line' => 0,
@@ -95,10 +95,8 @@ class BrainObserver extends BaseObserver
 
     private function resolveOriginFrame(): ?Frame
     {
-        $backtrace = Backtrace::create();
-
         /** @var ?Frame $frame */
-        $frame = collect($backtrace->frames())
+        $frame = collect(Frame::ofApp())
             ->filter(fn (Frame $frame): bool => $this->isUserApplicationFrame($frame))
             ->first();
 
@@ -107,10 +105,6 @@ class BrainObserver extends BaseObserver
 
     private function isUserApplicationFrame(Frame $frame): bool
     {
-        if (! $frame->applicationFrame) {
-            return false;
-        }
-
         $class = $frame->class ?? '';
         $file = $frame->file;
 

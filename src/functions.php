@@ -6,7 +6,7 @@ use Illuminate\View\Compilers\BladeCompiler;
 use Illuminate\View\View;
 use LaraDumps\LaraDumps\LaraDumps;
 use LaraDumps\LaraDumps\Payloads\{BladePayload, ModelPayload};
-use Spatie\Backtrace\Backtrace;
+use LaraDumps\LaraDumpsCore\Support\Frame;
 
 if (! function_exists('dsBlade')) {
     function dsBlade(mixed $args): void
@@ -22,13 +22,11 @@ if (! function_exists('dsBlade')) {
         $blade = $frame['object'];
         $viewPath = $blade->getPath();
 
-        $backtrace = Backtrace::create();
-        $backtrace = $backtrace->applicationPath(appBasePath());
-        $frame = app(LaraDumps::class)->parseFrame($backtrace);
+        $frame = app(LaraDumps::class)->parseFrame(Frame::ofApp(appBasePath()));
 
         $frame = [
             'file' => $viewPath,
-            'line' => data_get($frame, 'lineNumber'),
+            'line' => data_get($frame, 'line'),
         ];
 
         $notificationId = Str::uuid()->toString();

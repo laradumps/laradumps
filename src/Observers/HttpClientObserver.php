@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Event;
 use LaraDumps\LaraDumps\LaraDumps;
 use LaraDumps\LaraDumpsCore\Actions\{Redact, WireEncoder};
 use LaraDumps\LaraDumpsCore\Payloads\{ItemPayload, Payload};
-use Spatie\Backtrace\{Backtrace, Frame};
+use LaraDumps\LaraDumpsCore\Support\Frame;
 use WeakMap;
 
 class HttpClientObserver extends BaseObserver
@@ -178,12 +178,8 @@ class HttpClientObserver extends BaseObserver
     private function resolveFrame(): ?array
     {
         /** @var ?Frame $frame */
-        $frame = collect(Backtrace::create()->frames())
+        $frame = collect(Frame::ofApp())
             ->first(function (Frame $frame): bool {
-                if (! $frame->applicationFrame) {
-                    return false;
-                }
-
                 $class = $frame->class ?? '';
                 $file = $frame->file;
 
@@ -193,7 +189,7 @@ class HttpClientObserver extends BaseObserver
                     && ! str_contains($file, 'vendor');
             });
 
-        return $frame !== null ? ['file' => $frame->file, 'line' => $frame->lineNumber] : null;
+        return $frame !== null ? ['file' => $frame->file, 'line' => $frame->line] : null;
     }
 
     private function sendPayload(Payload $payload): void
