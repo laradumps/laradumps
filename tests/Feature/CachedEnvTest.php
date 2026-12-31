@@ -81,3 +81,19 @@ it('keeps a real env var and does nothing without a config cache', function () {
     exportCachedEnv();
     expect(getenv('LARADUMPS_DISPATCHER'))->toBeFalse();
 });
+
+it('keeps the project path of .env when the config is cached', function () {
+    $_ENV['LARADUMPS_PROJECT_PATH'] = '/Users/ana/shop/';
+
+    try {
+        config(['laradumps.env' => (require __DIR__.'/../../resources/config/laradumps.php')['env']]);
+        unset($_ENV['LARADUMPS_PROJECT_PATH']);
+
+        exportCachedEnv();
+
+        expect(getenv('LARADUMPS_PROJECT_PATH'))->toBe('/Users/ana/shop/');
+    } finally {
+        unset($_ENV['LARADUMPS_PROJECT_PATH']);
+        putenv('LARADUMPS_PROJECT_PATH');
+    }
+});

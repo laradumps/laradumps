@@ -31,6 +31,7 @@ return [
     */
     'env' => [
         'LARADUMPS_DISPATCHER' => env('LARADUMPS_DISPATCHER'),
+        'LARADUMPS_PROJECT_PATH' => env('LARADUMPS_PROJECT_PATH'),
         'LARADUMPS_WORKTREE' => env('LARADUMPS_WORKTREE'),
         'LARADUMPS_LENS' => env('LARADUMPS_LENS'),
     ],
